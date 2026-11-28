@@ -15,6 +15,19 @@ export interface OrderItemDoc {
   lineTotal: number;
 }
 
+/** هر بار رفتن به درگاه یک تلاش است؛ transid قبلی گم نمی‌شود تا اگر کاربر
+    بعدا همان تراکنش قدیمی را پرداخت کرد، باز هم به همین سفارش برسد. */
+export interface PayAttemptDoc {
+  transid: string;
+  /** مبلغی که سرور هنگام ساخت تراکنش فرستاده (تومان) — تایید با همین مبلغ انجام می‌شود */
+  amount: number;
+  sandbox: boolean;
+  status: "pending" | "paid" | "failed";
+  trackingNumber: string;
+  error: string;
+  createdAt: Date;
+}
+
 export interface OrderDoc {
   orderNo: string;
   viewToken: string;
@@ -48,6 +61,10 @@ export interface OrderDoc {
   gatewayTransId?: string;
   /** کد رهگیری بانک برای پرداخت آنلاین (هر درگاهی) */
   payRef?: string;
+  /** تلاش‌های پرداخت آقای پرداخت (جدیدترین آخر) */
+  payAttempts: PayAttemptDoc[];
+  /** زمان تایید سمت سرور پرداخت آنلاین */
+  payVerifiedAt?: Date | null;
   /** مبلغی که از کیف پول برای این سفارش کسر شده (تومان) */
   walletUsed: number;
   /** اعتبار هدیه‌ای که بعد از تحویل به کیف پول رفته */
@@ -68,6 +85,19 @@ const OrderItemSchema = new Schema<OrderItemDoc>(
     qty: { type: Number, required: true },
     unitPrice: { type: Number, required: true },
     lineTotal: { type: Number, required: true },
+  },
+  { _id: false }
+);
+
+const PayAttemptSchema = new Schema<PayAttemptDoc>(
+  {
+    transid: { type: String, required: true },
+    amount: { type: Number, required: true },
+    sandbox: { type: Boolean, default: false },
+    status: { type: String, enum: ["pending", "paid", "failed"], default: "pending" },
+    trackingNumber: { type: String, default: "" },
+    error: { type: String, default: "" },
+    createdAt: { type: Date, default: () => new Date() },
   },
   { _id: false }
 );
@@ -109,6 +139,8 @@ const OrderSchema = new Schema<OrderDoc>(
     gateway: { type: String, default: "" },
     gatewayTransId: { type: String, default: "", index: true },
     payRef: { type: String, default: "" },
+    payAttempts: { type: [PayAttemptSchema], default: [] },
+    payVerifiedAt: { type: Date, default: null },
     walletUsed: { type: Number, default: 0 },
     cashback: { type: Number, default: 0 },
     refundedToWallet: { type: Number, default: 0 },
@@ -117,6 +149,7 @@ const OrderSchema = new Schema<OrderDoc>(
 );
 
 OrderSchema.index({ createdAt: -1 });
+OrderSchema.index({ "payAttempts.transid": 1 });
 OrderSchema.index({ "customer.phone": 1, createdAt: -1 });
 
 export const Order: Model<OrderDoc> = (models.Order as Model<OrderDoc>) || model<OrderDoc>("Order", OrderSchema);

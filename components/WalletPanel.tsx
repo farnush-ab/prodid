@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { Icon } from "@/lib/icons";
 import { fmtPrice, toFa } from "@/lib/format";
@@ -8,6 +8,7 @@ import { toEnDigits } from "@/lib/phone";
 import { toast } from "@/lib/toast";
 import { pageHref } from "@/lib/page";
 import { WALLET_TXN_LABEL, type WalletSummary } from "@/lib/wallet";
+import { onPageRestore } from "@/lib/zarinpal-client";
 
 function txnDate(iso: string) {
   const d = new Date(iso);
@@ -20,6 +21,8 @@ export function WalletPanel({ wallet, loaded }: { wallet: WalletSummary | null; 
   const [amount, setAmount] = useState<number | null>(null);
   const [custom, setCustom] = useState("");
   const [busy, setBusy] = useState(false);
+  // برگشت از صفحهٔ درگاه با Back: دکمهٔ شارژ از حالت «در حال انتقال» آزاد شود
+  useEffect(() => onPageRestore(() => setBusy(false)), []);
 
   if (loaded && !wallet) {
     return (

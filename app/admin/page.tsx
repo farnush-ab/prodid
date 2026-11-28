@@ -254,6 +254,11 @@ export default function AdminPage() {
               ? (orderNo) => patchOrder(orderNo, { action: "refundToWallet" }, `مبلغ سفارش ${orderNo} به کیف پول مشتری برگشت`)
               : undefined
           }
+          onRecheckPayment={
+            canMutate(role, "payments")
+              ? (orderNo) => patchOrder(orderNo, { action: "recheckPayment" }, `وضعیت پرداخت سفارش ${orderNo} از درگاه بررسی شد`)
+              : undefined
+          }
         />
       )}
       {view === "payments" && (

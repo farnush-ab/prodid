@@ -103,6 +103,10 @@ export interface PublicOrder {
   cashback?: number;
   /** مبلغی که پس از لغو به کیف پول برگشته */
   refundedToWallet?: number;
+  /** به درگاه رفته ولی تایید نشده؛ «بررسی دوبارهٔ پرداخت» معنی دارد */
+  payCheckable?: boolean;
+  /** با درگاه آزمایشی (سندباکس) پرداخت شده — پول واقعی نیست */
+  paySandbox?: boolean;
   createdAt: string;
   viewToken?: string;
 }

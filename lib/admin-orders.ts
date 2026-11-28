@@ -1,6 +1,7 @@
 import {
   OrderError,
   findOrderByNo,
+  recheckOrderPayment,
   grantCashback,
   refundCancelledOrderToWallet,
   settleWalletAfterTotalChange,
@@ -14,7 +15,7 @@ import type { OrderStatus, PayStatus } from "@/lib/order";
 export async function adminPatchOrder(
   orderNo: string,
   patch: {
-    action?: "advance" | "cancel" | "markPaid" | "refundToWallet";
+    action?: "advance" | "cancel" | "markPaid" | "refundToWallet" | "recheckPayment";
     status?: OrderStatus;
     paymentStatus?: PayStatus;
     finalTotal?: number | null;
@@ -22,6 +23,14 @@ export async function adminPatchOrder(
   },
   by = ""
 ) {
+  if (patch.action === "recheckPayment") {
+    // مستقیم از درگاه: آیا آخرین تراکنش این سفارش پرداخت شده؟ (همان مسیر اتمیک بازگشت درگاه)
+    const r = await recheckOrderPayment(orderNo, { staff: true });
+    if (r.pending) throw new OrderError("درگاه در دسترس نبود؛ کمی بعد دوباره بررسی کنید", 503);
+    const fresh = await findOrderByNo(orderNo);
+    return fresh ? toPublicOrder(fresh) : r.order;
+  }
+
   const doc = await findOrderByNo(orderNo);
   if (!doc) throw new OrderError("سفارش پیدا نشد", 404);
 

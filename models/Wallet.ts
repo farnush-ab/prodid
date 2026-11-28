@@ -56,6 +56,8 @@ export interface WalletTopupDoc {
   trackingNumber: string;
   cardNumber: string;
   error: string;
+  /** تراکنش در حالت آزمایشی ساخته شده (پول واقعی جابه‌جا نشده) */
+  sandbox: boolean;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -71,6 +73,7 @@ const WalletTopupSchema = new Schema<WalletTopupDoc>(
     trackingNumber: { type: String, default: "" },
     cardNumber: { type: String, default: "" },
     error: { type: String, default: "" },
+    sandbox: { type: Boolean, default: false },
   },
   { timestamps: true }
 );

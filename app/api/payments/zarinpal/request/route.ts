@@ -1,6 +1,11 @@
 import { NextResponse } from "next/server";
 import { getAuthSession } from "@/lib/session";
-import { OrderError, startOnlinePaymentForExistingOrder, startOnlinePaymentForNewOrder } from "@/lib/order-server";
+import {
+  OrderError,
+  PaymentStartError,
+  startOnlinePaymentForExistingOrder,
+  startOnlinePaymentForNewOrder,
+} from "@/lib/order-server";
 import { ZarinpalError } from "@/lib/zarinpal";
 import { AqayepardakhtError } from "@/lib/aqayepardakht";
 import type { CreateOrderInput } from "@/lib/order";
@@ -53,6 +58,10 @@ export async function POST(req: Request) {
         );
     return NextResponse.json(result);
   } catch (err) {
+    // سفارش ساخته شد ولی درگاه جواب نداد: سفارش را برگردان تا کلاینت سفارش دوم نسازد
+    if (err instanceof PaymentStartError) {
+      return NextResponse.json({ error: err.message, order: err.order }, { status: err.status });
+    }
     if (err instanceof OrderError || err instanceof ZarinpalError || err instanceof AqayepardakhtError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }

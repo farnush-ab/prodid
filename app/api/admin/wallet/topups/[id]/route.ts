@@ -18,8 +18,8 @@ export async function PATCH(_req: Request, { params }: { params: { id: string } 
     const t = await WalletTopup.findById(params.id);
     if (!t) return NextResponse.json({ error: "درخواست شارژ پیدا نشد" }, { status: 404 });
     if (!t.transid) return NextResponse.json({ error: "این درخواست هیچ‌وقت به درگاه نرسیده است" }, { status: 400 });
-    const { paid } = await finalizeTopup({ transid: t.transid, status: "1", force: true });
-    return NextResponse.json({ paid });
+    const { paid, pending } = await finalizeTopup({ transid: t.transid, status: "1", force: true });
+    return NextResponse.json({ paid, pending });
   } catch (err) {
     return adminErrorResponse(err);
   }

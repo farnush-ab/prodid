@@ -11,7 +11,7 @@ import {
   type PublicOrderItem,
 } from "@/lib/order";
 import { Counter } from "@/models/Counter";
-import { Order, type OrderDoc } from "@/models/Order";
+import { Order, type OrderDoc, type PayAttemptDoc } from "@/models/Order";
 import { User } from "@/models/User";
 import type { Types } from "mongoose";
 import type { Product } from "@/lib/data";
@@ -30,7 +30,14 @@ import { orderDue } from "@/lib/order";
 import { walletShare } from "@/lib/wallet";
 import { hasVariants, lineProduct, splitKey } from "@/lib/variants";
 import { WalletError, creditWallet, debitWallet, ensureUserByPhone, getBalance } from "@/lib/wallet-server";
-import { AqayepardakhtError, aqayepardakhtCreate, aqayepardakhtVerify, isAqayepardakhtConfigured } from "@/lib/aqayepardakht";
+import {
+  AqayepardakhtError,
+  aqayepardakhtCreate,
+  aqayepardakhtVerify,
+  isAqayepardakhtConfigured,
+  isAqayepardakhtSandbox,
+} from "@/lib/aqayepardakht";
+import { paymentLog } from "@/lib/payment-log";
 
 const MAX_ITEMS = 40;
 const MAX_NOTES = 500;
@@ -49,6 +56,14 @@ function couponFromDoc(doc: { coupon?: OrderCoupon | null }): OrderCoupon | null
   const c = doc.coupon;
   if (!c || !c.code || !c.percent) return null;
   return { code: c.code, percent: c.percent };
+}
+
+/** پرداخت آنلاینی که به درگاه رفته ولی هنوز تایید نشده و می‌شود وضعیتش را از درگاه پرسید */
+function isPayCheckable(doc: OrderDoc) {
+  if (doc.paymentMethod !== "online" || doc.paymentStatus === "paid" || doc.status === "cancelled") return false;
+  const list = doc.payAttempts || [];
+  if (list.length) return list[list.length - 1].status !== "paid";
+  return doc.gateway === "aqayepardakht" && Boolean(doc.gatewayTransId);
 }
 
 export function toPublicOrder(doc: OrderDoc & { _id: Types.ObjectId }, opts?: { token?: boolean }): PublicOrder {
@@ -85,6 +100,8 @@ export function toPublicOrder(doc: OrderDoc & { _id: Types.ObjectId }, opts?: { 
     walletUsed: doc.walletUsed || 0,
     cashback: doc.cashback || 0,
     refundedToWallet: doc.refundedToWallet || 0,
+    payCheckable: isPayCheckable(doc),
+    ...((doc.payAttempts || []).some((a) => a.sandbox && a.status === "paid") ? { paySandbox: true } : {}),
     createdAt: (doc.createdAt || new Date()).toISOString(),
     ...(opts?.token ? { viewToken: doc.viewToken } : {}),
   };
@@ -357,14 +374,177 @@ function assertZarinpalReady() {
   }
 }
 
+/** شروع پرداخت سفارش تازه ناموفق بود ولی سفارش ثبت شده — کلاینت باید به آن برود، نه سفارش دوم بسازد */
+export class PaymentStartError extends OrderError {
+  order: PublicOrder;
+  constructor(message: string, status: number, order: PublicOrder) {
+    super(message, status);
+    this.order = order;
+  }
+}
+
+type OrderDocument = NonNullable<Awaited<ReturnType<typeof findOrderByNo>>>;
+
+/** سفارشی که یکی از تلاش‌های پرداختش (نه فقط آخری) این transid را دارد */
 export async function findOrderByGatewayTransId(transid: string) {
   await dbConnect();
   const value = String(transid || "").trim();
   if (!value) return null;
-  return Order.findOne({ gatewayTransId: value });
+  return Order.findOne({ $or: [{ "payAttempts.transid": value }, { gatewayTransId: value }] });
 }
 
-async function requestZarinpalForOrder(doc: OrderDoc & { save: () => Promise<unknown> }, appUrl?: string) {
+function currentDue(doc: OrderDoc) {
+  return orderDue({ estimatedTotal: doc.estimatedTotal, finalTotal: doc.finalTotal, coupon: couponFromDoc(doc), walletUsed: doc.walletUsed });
+}
+
+function latestAttempt(doc: OrderDoc): PayAttemptDoc | null {
+  const list = doc.payAttempts || [];
+  if (list.length) return list[list.length - 1];
+  return null;
+}
+
+/**
+ * تلاش پرداخت مربوط به یک transid. سفارش‌های قدیمی (پیش از payAttempts) فقط
+ * gatewayTransId دارند؛ برایشان یک ردیف با مبلغ فعلی ساخته و ذخیره می‌شود تا
+ * به‌روزرسانی‌های اتمیک بعدی روی آرایه کار کنند.
+ */
+async function ensureAttempt(doc: OrderDocument, transid: string): Promise<PayAttemptDoc | null> {
+  const found = (doc.payAttempts || []).find((a) => a.transid === transid);
+  if (found) return found;
+  if (doc.gateway !== "aqayepardakht" || doc.gatewayTransId !== transid) return null;
+  const legacy: PayAttemptDoc = {
+    transid,
+    amount: currentDue(doc),
+    sandbox: isAqayepardakhtSandbox(),
+    status: "pending",
+    trackingNumber: "",
+    error: "",
+    createdAt: doc.updatedAt || new Date(),
+  };
+  await Order.updateOne({ _id: doc._id, "payAttempts.transid": { $ne: transid } }, { $push: { payAttempts: legacy } });
+  return legacy;
+}
+
+type SettleResult = { order: PublicOrder; paid: boolean; pending: boolean };
+
+async function reload(doc: OrderDocument) {
+  return (await Order.findById(doc._id)) || doc;
+}
+
+/**
+ * تنها جایی که سفارش با آقای پرداخت «پرداخت‌شده» می‌شود. چند بار صدا زدن
+ * (رفرش صفحهٔ بازگشت، دو بازگشت هم‌زمان، بررسی دوبارهٔ دستی) امن است:
+ *  - وضعیت فقط با به‌روزرسانی شرطی/اتمیک عوض می‌شود؛ هیچ‌وقت «پرداخت‌شده» برنمی‌گردد.
+ *  - خطای ارتباطی هنگام تایید، سفارش را «ناموفق» نمی‌کند (شاید پول رسیده باشد).
+ *  - اگر تلاش دیگری قبلا سفارش را پرداخت کرده، این پرداخت تکراری به کیف پول برمی‌گردد.
+ */
+async function settleAqpAttempt(
+  doc: OrderDocument,
+  attempt: PayAttemptDoc,
+  opts: { callbackStatus?: string; trackingNumber?: string; force?: boolean; source: string; notify?: boolean }
+): Promise<SettleResult> {
+  const notify = opts.notify !== false;
+  const transid = attempt.transid;
+  const log = { kind: "order", orderNo: doc.orderNo, transid, amount: attempt.amount, sandbox: attempt.sandbox, source: opts.source };
+
+  if (attempt.status === "paid") {
+    paymentLog("info", "verify.duplicate", log);
+    return { order: toPublicOrder(doc, { token: true }), paid: doc.paymentStatus === "paid", pending: false };
+  }
+
+  const markFailed = async (error: string, code?: number) => {
+    await Order.updateOne(
+      { _id: doc._id },
+      { $set: { "payAttempts.$[a].status": "failed", "payAttempts.$[a].error": error.slice(0, 200) } },
+      { arrayFilters: [{ "a.transid": transid, "a.status": { $ne: "paid" } }] }
+    );
+    // فقط اگر همین آخرین تلاش است و سفارش هنوز پرداخت نشده؛ «پرداخت‌شده» هرگز بازنویسی نمی‌شود
+    const res = await Order.updateOne(
+      { _id: doc._id, paymentStatus: "unpaid", gatewayTransId: transid },
+      { $set: { paymentStatus: "failed" } }
+    );
+    // (فیلتر انتخابی است، پس matchedCount یعنی همین درخواست وضعیت را عوض کرد)
+    paymentLog("info", "verify.failed", { ...log, code, message: error });
+    const fresh = await reload(doc);
+    const order = toPublicOrder(fresh, { token: true });
+    if (res.matchedCount && notify) notifyPaymentSms(order, false);
+    return { order, paid: fresh.paymentStatus === "paid", pending: false };
+  };
+
+  if (!opts.force && opts.callbackStatus !== "1") {
+    return markFailed("پرداخت توسط کاربر انجام نشد یا لغو شد", Number(opts.callbackStatus) || 0);
+  }
+
+  try {
+    await aqayepardakhtVerify({ amountToman: attempt.amount, transid, sandbox: attempt.sandbox });
+  } catch (err) {
+    if (!(err instanceof AqayepardakhtError)) throw err;
+    if (err.transient) {
+      await Order.updateOne(
+        { _id: doc._id },
+        { $set: { "payAttempts.$[a].error": err.message.slice(0, 200) } },
+        { arrayFilters: [{ "a.transid": transid, "a.status": "pending" }] }
+      );
+      paymentLog("warn", "verify.transient", { ...log, message: err.message });
+      const fresh = await reload(doc);
+      return { order: toPublicOrder(fresh, { token: true }), paid: fresh.paymentStatus === "paid", pending: fresh.paymentStatus !== "paid" };
+    }
+    return markFailed(err.message, err.code);
+  }
+
+  const trackingNumber = String(opts.trackingNumber || "").slice(0, 64);
+  const updated = await Order.findOneAndUpdate(
+    { _id: doc._id, paymentStatus: { $ne: "paid" } },
+    {
+      $set: {
+        paymentStatus: "paid",
+        payRef: trackingNumber,
+        payVerifiedAt: new Date(),
+        gateway: "aqayepardakht",
+        "payAttempts.$[a].status": "paid",
+        "payAttempts.$[a].trackingNumber": trackingNumber,
+        "payAttempts.$[a].error": "",
+      },
+    },
+    { returnDocument: "after", arrayFilters: [{ "a.transid": transid }] }
+  );
+
+  if (updated) {
+    paymentLog("info", "verify.paid", log);
+    // مشتری وسط پرداخت سفارش را لغو کرده بود: پولی که رسید به کیف پولش برمی‌گردد
+    if (updated.status === "cancelled") await refundCancelledOrderToWallet(updated, { includePaid: true });
+    const order = toPublicOrder(updated, { token: true });
+    notifyPaymentSms(order, true);
+    return { order, paid: true, pending: false };
+  }
+
+  // سفارش همین حالا «پرداخت‌شده» است: یا بازگشت تکراری همین تلاش، یا پرداخت دوم با تراکنشی دیگر
+  // شرط در خود کوئری است (نه arrayFilters): timestamps هر updateOne را «تغییر‌یافته»
+  // حساب می‌کند، پس فقط matchedCount نشان می‌دهد کدام درخواست واقعا این تلاش را گرفت.
+  const claimed = await Order.updateOne(
+    { _id: doc._id, payAttempts: { $elemMatch: { transid, status: { $ne: "paid" } } } },
+    { $set: { "payAttempts.$.status": "paid", "payAttempts.$.trackingNumber": trackingNumber } }
+  );
+  const fresh = await reload(doc);
+  if (claimed.matchedCount) {
+    const owner = await walletOwnerOf(fresh);
+    await creditWallet({
+      userId: owner._id,
+      amount: attempt.amount,
+      type: "refund",
+      orderNo: fresh.orderNo,
+      ref: trackingNumber,
+      note: `برگشت پرداخت تکراری سفارش ${fresh.orderNo}`,
+      dedupe: `dup-pay:${transid}`,
+    });
+    paymentLog("warn", "verify.double_payment_refunded_to_wallet", log);
+  } else {
+    paymentLog("info", "verify.duplicate", log);
+  }
+  return { order: toPublicOrder(fresh, { token: true }), paid: true, pending: false };
+}
+
+async function requestZarinpalForOrder(doc: OrderDocument, appUrl?: string): Promise<{ paymentUrl: string; doc: OrderDocument }> {
   if (doc.paymentMethod !== "online") {
     throw new OrderError("این سفارش پرداخت آنلاین ندارد");
   }
@@ -375,21 +555,42 @@ async function requestZarinpalForOrder(doc: OrderDoc & { save: () => Promise<unk
     throw new OrderError("سفارش لغو شده است");
   }
 
-  const due = orderDue({ estimatedTotal: doc.estimatedTotal, finalTotal: doc.finalTotal, coupon: couponFromDoc(doc), walletUsed: doc.walletUsed });
+  const due = currentDue(doc);
 
   if (activeGateway() === "aqayepardakht") {
-    const { transid, paymentUrl } = await aqayepardakhtCreate({
+    /* پیش از تراکنش تازه: شاید تلاش قبلی پرداخت شده ولی بازگشتش به سایت گم
+       شده (مرورگر بسته شد). اول از خود درگاه می‌پرسیم تا مشتری دو بار نپردازد. */
+    const last = latestAttempt(doc);
+    if (last && last.status === "pending") {
+      const r = await settleAqpAttempt(doc, last, { force: true, source: "retry", notify: false });
+      if (r.paid) return { paymentUrl: "", doc: await reload(doc) };
+      if (r.pending) throw new OrderError("وضعیت پرداخت قبلی هنوز از درگاه دریافت نشده؛ چند لحظه بعد دوباره تلاش کنید", 503);
+    }
+
+    const created = await aqayepardakhtCreate({
       amountToman: due,
       appUrl: appUrl || process.env.NEXTAUTH_URL || "http://localhost:3000",
       invoiceId: doc.orderNo,
       mobile: doc.customer.phone,
       description: `سفارش ${doc.orderNo} — پرودید`,
     });
-    doc.gateway = "aqayepardakht";
-    doc.gatewayTransId = transid;
-    if (doc.paymentStatus === "failed") doc.paymentStatus = "unpaid";
-    await doc.save();
-    return paymentUrl;
+    const attempt: PayAttemptDoc = {
+      transid: created.transid,
+      amount: created.amount,
+      sandbox: created.sandbox,
+      status: "pending",
+      trackingNumber: "",
+      error: "",
+      createdAt: new Date(),
+    };
+    const saved = await Order.findOneAndUpdate(
+      { _id: doc._id, paymentStatus: { $ne: "paid" } },
+      { $set: { gateway: "aqayepardakht", gatewayTransId: created.transid, paymentStatus: "unpaid" }, $push: { payAttempts: attempt } },
+      { returnDocument: "after" }
+    );
+    if (!saved) throw new OrderError("این سفارش قبلا پرداخت شده است");
+    paymentLog("info", "create.ok", { kind: "order", orderNo: doc.orderNo, transid: created.transid, amount: created.amount, sandbox: created.sandbox });
+    return { paymentUrl: created.paymentUrl, doc: saved };
   }
 
   const config = getZarinpalConfig(appUrl);
@@ -408,7 +609,7 @@ async function requestZarinpalForOrder(doc: OrderDoc & { save: () => Promise<unk
   if (doc.paymentStatus === "failed") doc.paymentStatus = "unpaid";
   await doc.save();
 
-  return zarinpalStartPayUrl(authority, config);
+  return { paymentUrl: zarinpalStartPayUrl(authority, config), doc };
 }
 
 export async function startOnlinePaymentForNewOrder(
@@ -422,8 +623,16 @@ export async function startOnlinePaymentForNewOrder(
   if (created.paymentMethod === "wallet") return { order: created, paymentUrl: "" };
   const doc = await findOrderByNo(created.orderNo);
   if (!doc) throw new OrderError("سفارش ثبت شد اما برای پرداخت پیدا نشد", 500);
-  const paymentUrl = await requestZarinpalForOrder(doc, appUrl);
-  return { order: toPublicOrder(doc, { token: true }), paymentUrl };
+  try {
+    const { paymentUrl, doc: saved } = await requestZarinpalForOrder(doc, appUrl);
+    return { order: toPublicOrder(saved, { token: true }), paymentUrl };
+  } catch (err) {
+    if (err instanceof OrderError || err instanceof AqayepardakhtError || err instanceof ZarinpalError) {
+      paymentLog("warn", "create.failed", { kind: "order", orderNo: created.orderNo, code: (err as AqayepardakhtError).code, message: err.message });
+      throw new PaymentStartError(err.message, err.status, created);
+    }
+    throw err;
+  }
 }
 
 export async function startOnlinePaymentForExistingOrder(
@@ -435,8 +644,8 @@ export async function startOnlinePaymentForExistingOrder(
   const doc = await findOrderByNo(orderNo);
   if (!doc) throw new OrderError("سفارش پیدا نشد", 404);
   if (!canViewOrder(doc, { user })) throw new OrderError("دسترسی به این سفارش ندارید", 403);
-  const paymentUrl = await requestZarinpalForOrder(doc, appUrl);
-  return { order: toPublicOrder(doc, { token: true }), paymentUrl };
+  const { paymentUrl, doc: saved } = await requestZarinpalForOrder(doc, appUrl);
+  return { order: toPublicOrder(saved, { token: true }), paymentUrl };
 }
 
 export async function finalizeZarinpalCallback(authority: string, status: string, appUrl?: string) {
@@ -457,7 +666,7 @@ export async function finalizeZarinpalCallback(authority: string, status: string
 
   try {
     const verified = await zarinpalVerifyPayment(
-      { amountToman: orderDue({ estimatedTotal: doc.estimatedTotal, finalTotal: doc.finalTotal, coupon: couponFromDoc(doc), walletUsed: doc.walletUsed }), authority },
+      { amountToman: currentDue(doc), authority },
       getZarinpalConfig(appUrl)
     );
     doc.paymentStatus = "paid";
@@ -479,36 +688,77 @@ export async function finalizeZarinpalCallback(authority: string, status: string
   }
 }
 
-/** بازگشت از آقای پرداخت برای پرداخت یک سفارش. چند بار صدا زدن امن است. */
-export async function finalizeAqayepardakhtOrder(params: { transid: string; status: string; trackingNumber?: string }) {
-  const doc = await findOrderByGatewayTransId(params.transid);
-  if (!doc) throw new OrderError("سفارش این پرداخت پیدا نشد", 404);
-  if (doc.paymentStatus === "paid") return { order: toPublicOrder(doc, { token: true }), paid: true as const };
-
-  const fail = async () => {
-    doc.paymentStatus = "failed";
-    await doc.save();
-    const failed = toPublicOrder(doc, { token: true });
-    notifyPaymentSms(failed, false);
-    return { order: failed, paid: false as const };
-  };
-
-  if (params.status !== "1") return fail();
-  try {
-    await aqayepardakhtVerify({
-      amountToman: orderDue({ estimatedTotal: doc.estimatedTotal, finalTotal: doc.finalTotal, coupon: couponFromDoc(doc), walletUsed: doc.walletUsed }),
-      transid: params.transid,
-    });
-  } catch (err) {
-    if (err instanceof AqayepardakhtError) return fail();
-    throw err;
+/**
+ * بازگشت از آقای پرداخت برای پرداخت یک سفارش. چند بار صدا زدن امن است.
+ * پارامترهای بازگشت فقط برای پیدا کردن تراکنش‌اند؛ پرداخت را verify ثابت می‌کند.
+ */
+export async function finalizeAqayepardakhtOrder(params: {
+  transid: string;
+  invoiceId?: string;
+  status: string;
+  trackingNumber?: string;
+}): Promise<SettleResult> {
+  const invoiceId = String(params.invoiceId || "").trim();
+  let transid = String(params.transid || "").trim();
+  const doc = transid ? await findOrderByGatewayTransId(transid) : invoiceId ? await findOrderByNo(invoiceId) : null;
+  if (!doc) {
+    paymentLog("warn", "callback.unknown_transaction", { kind: "order", transid, invoiceId });
+    throw new OrderError("سفارش این پرداخت پیدا نشد", 404);
   }
-  doc.paymentStatus = "paid";
-  doc.payRef = String(params.trackingNumber || "").slice(0, 64);
-  await doc.save();
-  const paid = toPublicOrder(doc, { token: true });
-  notifyPaymentSms(paid, true);
-  return { order: paid, paid: true as const };
+  if (invoiceId && invoiceId !== doc.orderNo) {
+    paymentLog("warn", "callback.invoice_mismatch", { kind: "order", orderNo: doc.orderNo, transid, invoiceId });
+    throw new OrderError("اطلاعات بازگشت درگاه با سفارش هم‌خوانی ندارد", 400);
+  }
+  if (!transid) transid = latestAttempt(doc)?.transid || doc.gatewayTransId || "";
+  const attempt = transid ? await ensureAttempt(doc, transid) : null;
+  if (!attempt) {
+    paymentLog("warn", "callback.no_attempt", { kind: "order", orderNo: doc.orderNo, transid });
+    throw new OrderError("تراکنشی برای این سفارش ثبت نشده است", 404);
+  }
+  return settleAqpAttempt(doc, attempt, {
+    callbackStatus: params.status,
+    trackingNumber: params.trackingNumber,
+    source: "callback",
+  });
+}
+
+/* بررسی دوبارهٔ دستی: از خود درگاه می‌پرسد آخرین تراکنش سفارش پرداخت شده یا نه.
+   برای وقتی که بازگشت به سایت قطع شده یا تایید با خطای ارتباطی مانده. */
+const recheckAt = new Map<string, number>();
+export const RECHECK_COOLDOWN_MS = 10_000;
+
+export async function recheckOrderPayment(
+  orderNo: string,
+  access: { user?: { id: string; phone: string } | null; token?: string | null; staff?: boolean }
+): Promise<SettleResult> {
+  const doc = await findOrderByNo(orderNo);
+  if (!doc) throw new OrderError("سفارش پیدا نشد", 404);
+  if (!access.staff && !canViewOrder(doc, access)) throw new OrderError("دسترسی به این سفارش ندارید", 403);
+  if (doc.paymentStatus === "paid") return { order: toPublicOrder(doc, { token: true }), paid: true, pending: false };
+  const transid = latestAttempt(doc)?.transid || (doc.gateway === "aqayepardakht" ? doc.gatewayTransId || "" : "");
+  const attempt = transid ? await ensureAttempt(doc, transid) : null;
+  if (!attempt) throw new OrderError("این سفارش هنوز به درگاه پرداخت نرفته است");
+  const last = recheckAt.get(orderNo) || 0;
+  if (!access.staff && Date.now() - last < RECHECK_COOLDOWN_MS) {
+    throw new OrderError("چند ثانیه بعد دوباره بررسی کنید", 429);
+  }
+  if (recheckAt.size > 5000) recheckAt.clear(); // حافظه محدود بماند
+  recheckAt.set(orderNo, Date.now());
+  // تلاشی که قبلا «ناموفق» ثبت شده هم دوباره پرسیده می‌شود؛ پاسخ درگاه ملاک است.
+  // (کپی دستی: attempt زیرسند mongoose است و spread فیلدهایش را کپی نمی‌کند)
+  const plain: PayAttemptDoc = {
+    transid: attempt.transid,
+    amount: attempt.amount,
+    sandbox: attempt.sandbox,
+    status: attempt.status === "paid" ? "paid" : "pending",
+    trackingNumber: attempt.trackingNumber,
+    error: attempt.error,
+    createdAt: attempt.createdAt,
+  };
+  return settleAqpAttempt(doc, plain, {
+    force: true,
+    source: access.staff ? "admin_recheck" : "customer_recheck",
+  });
 }
 
 /* ---------- برگشت وجه به کیف پول ---------- */

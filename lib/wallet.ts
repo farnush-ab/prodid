@@ -49,6 +49,8 @@ export interface PublicTopup {
   amount: number;
   status: TopupStatus;
   trackingNumber: string;
+  /** با درگاه آزمایشی (سندباکس) — پول واقعی نیست */
+  sandbox?: boolean;
   createdAt: string;
 }
 

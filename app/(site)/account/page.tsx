@@ -19,7 +19,7 @@ import {
   slotLabel,
   type PublicOrder,
 } from "@/lib/order";
-import { requestZarinpalCheckout } from "@/lib/zarinpal-client";
+import { onPageRestore, recheckPayment, requestZarinpalCheckout } from "@/lib/zarinpal-client";
 import { orderPayable } from "@/lib/coupon";
 import { WalletPanel } from "@/components/WalletPanel";
 import type { WalletSummary } from "@/lib/wallet";
@@ -61,7 +61,13 @@ export default function AccountPage() {
     if (!w) return;
     setActiveTab("wallet");
     const amount = Number(q.get("amount") || 0);
-    toast(w === "ok" ? `کیف پول ${amount ? fmtPrice(amount) + " تومان " : ""}شارژ شد` : "شارژ کیف پول انجام نشد؛ اگر مبلغی کم شده تا ۷۲ ساعت برمی‌گردد");
+    toast(
+      w === "ok"
+        ? `کیف پول ${amount ? fmtPrice(amount) + " تومان " : ""}شارژ شد`
+        : w === "pending"
+          ? "پاسخ نهایی درگاه هنوز نرسیده؛ اگر مبلغی کم شده دوباره پرداخت نکنید — وضعیت شارژ به‌زودی به‌روز می‌شود"
+          : "شارژ کیف پول انجام نشد؛ اگر مبلغی کم شده تا ۷۲ ساعت برمی‌گردد"
+    );
     window.history.replaceState(null, "", window.location.pathname);
   }, []);
 
@@ -167,15 +173,38 @@ export default function AccountPage() {
     }
   }
 
+  // برگشت از صفحهٔ درگاه با Back: دکمهٔ «در حال انتقال…» آزاد شود
+  useEffect(() => onPageRestore(() => setPayingNo(null)), []);
+
   async function payOrder(orderNo: string) {
     if (payingNo) return;
     setPayingNo(orderNo);
     try {
-      const { paymentUrl } = await requestZarinpalCheckout({ orderNo });
-      if (paymentUrl) window.location.href = paymentUrl;
-      else location.reload();
+      const { paymentUrl, order } = await requestZarinpalCheckout({ orderNo });
+      if (paymentUrl) {
+        window.location.href = paymentUrl;
+        return;
+      }
+      // پرداخت قبلی همین سفارش همین حالا از درگاه تایید شد
+      toast("پرداخت این سفارش تایید شد");
+      setOrders((prev) => prev.map((o) => (o.orderNo === order.orderNo ? order : o)));
+      setPayingNo(null);
     } catch (err) {
       toast(err instanceof Error ? err.message : "اتصال به درگاه انجام نشد");
+      setPayingNo(null);
+    }
+  }
+
+  async function checkOrderPayment(orderNo: string) {
+    if (payingNo) return;
+    setPayingNo(orderNo);
+    try {
+      const r = await recheckPayment({ orderNo });
+      if (r.order) setOrders((prev) => prev.map((o) => (o.orderNo === orderNo ? r.order! : o)));
+      toast(r.paid ? "پرداخت تایید شد" : r.pending ? "درگاه هنوز پاسخ نداده؛ کمی بعد دوباره بررسی کنید" : "درگاه این پرداخت را تایید نکرد");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "بررسی پرداخت انجام نشد");
+    } finally {
       setPayingNo(null);
     }
   }
@@ -324,7 +353,15 @@ export default function AccountPage() {
                   <EmptyOrders />
                 ) : (
                   orders.slice(0, 2).map((o) => (
-                    <OrderCard key={o.id} order={o} onCancel={cancelOrder} onPay={payOrder} paying={payingNo === o.orderNo} />
+                    <OrderCard
+                      key={o.id}
+                      order={o}
+                      onCancel={cancelOrder}
+                      onPay={payOrder}
+                      onCheck={checkOrderPayment}
+                      paying={payingNo === o.orderNo}
+                      locked={Boolean(payingNo)}
+                    />
                   ))
                 )}
               </div>
@@ -381,7 +418,15 @@ export default function AccountPage() {
                   <EmptyOrders />
                 ) : (
                   orders.map((o) => (
-                    <OrderCard key={o.id} order={o} onCancel={cancelOrder} onPay={payOrder} paying={payingNo === o.orderNo} />
+                    <OrderCard
+                      key={o.id}
+                      order={o}
+                      onCancel={cancelOrder}
+                      onPay={payOrder}
+                      onCheck={checkOrderPayment}
+                      paying={payingNo === o.orderNo}
+                      locked={Boolean(payingNo)}
+                    />
                   ))
                 )}
               </div>
@@ -458,12 +503,17 @@ function OrderCard({
   order: o,
   onCancel,
   onPay,
+  onCheck,
   paying,
+  locked,
 }: {
   order: PublicOrder;
   onCancel: (no: string) => void;
   onPay: (no: string) => void;
+  onCheck: (no: string) => void;
   paying?: boolean;
+  /** درخواست پرداخت/بررسی دیگری در جریان است */
+  locked?: boolean;
 }) {
   const total = orderPayable(o);
   return (
@@ -503,8 +553,13 @@ function OrderCard({
       </div>
       <div className="order-actions">
         {canPayOnlineOrder(o) ? (
-          <button type="button" className="btn btn-sm btn-primary" disabled={paying} onClick={() => onPay(o.orderNo)}>
-            <Icon name="card" /> {paying ? "در حال انتقال…" : o.paymentStatus === "failed" ? "تلاش دوباره پرداخت" : "پرداخت آنلاین"}
+          <button type="button" className="btn btn-sm btn-primary" disabled={paying || locked} onClick={() => onPay(o.orderNo)}>
+            <Icon name="card" /> {paying ? "لطفا صبر کنید…" : o.paymentStatus === "failed" ? "تلاش دوباره پرداخت" : "پرداخت آنلاین"}
+          </button>
+        ) : null}
+        {o.payCheckable ? (
+          <button type="button" className="btn btn-sm btn-light" disabled={paying || locked} onClick={() => onCheck(o.orderNo)}>
+            <Icon name="check" /> بررسی پرداخت
           </button>
         ) : null}
         <a className="btn btn-sm btn-outline" href={orderWhatsappUrl(o, "track")} target="_blank" rel="noopener">

@@ -7,8 +7,9 @@ patterns — are all made from the admin panel at `/admin`, not in the code. See
 
 **For the next AI / developer:** read this file and `CLAUDE.md` before touching anything, then read
 [Never touch](#never-touch) twice. Several things in this codebase look like bugs or clutter and are
-load-bearing. The [Verify](#verify-before-you-call-anything-done) bar is non-negotiable: there is no
-test suite, so a typecheck, a build and a real browser pass are the only safety net.
+load-bearing. The [Verify](#verify-before-you-call-anything-done) bar is non-negotiable: the only automated
+tests cover online payment (`npm test`, `npm run test:e2e`); everywhere else a typecheck, a build
+and a real browser pass are the only safety net.
 
 - 📍 کاشان، میدان عامریه، خیابان امیرکبیر محور چهاربانده، ۱۰۰ متر بعد از پیتزا دولپی (سابق)
 - 📞 ۰۹۱۳۰۶۱۲۰۱۹ · 📷 [@PRODID1](https://www.instagram.com/prodid1/)
@@ -171,19 +172,48 @@ for the gateway, otherwise the gateway rejects the request (`-15`) or the redire
 (`-16`). Online payment is only shown to customers when `features.onlinePay` is on in the admin
 settings. Wallet top-ups use the same gateway and do not need that flag.
 
+How a payment is trusted: the callback's query/form fields only *locate* the transaction. An order or
+top-up becomes paid only after a server-side `/api/v2/verify` with the amount **the server stored when
+it created that transaction** (each attempt is kept in `Order.payAttempts`, so a late payment on an
+old transid still finds its order). Every state change is a conditional/atomic update, so refreshes,
+duplicate and concurrent callbacks are no-ops; a second paid attempt for an already-paid order is
+refunded to the wallet once. A network error/timeout during verify leaves the payment *pending*, not
+failed (the customer sees «پرداخت در حال بررسی است» with a «بررسی دوبارهٔ پرداخت» button, the admin
+has the same button on the order), because the money may have been taken.
+
+Sandbox safety: `AQAYEPARDAKHT_SANDBOX=1` is **ignored under `next start`** (production) unless
+`AQAYEPARDAKHT_SANDBOX_ALLOW_PRODUCTION=1` is also set — a sandbox flag left on a live server would
+otherwise mark unpaid orders paid and credit wallets with fake money. Sandbox transactions are flagged
+(«آزمایشی» in the admin) and are never verified once sandbox mode is off. `AQAYEPARDAKHT_TIMEOUT_MS`
+(default 15000) bounds each gateway call. `AQAYEPARDAKHT_BASE_URL` points the client at a local mock
+gateway and is honoured **only outside production**; the tests use it. Payment events are logged as
+`[payment] <event> {…}` lines with order/transid/amount/code only — never the pin, card or phone
+(`PAYMENT_LOG=0` silences them).
+
 ```bash
 npm run build                   # production build
 npm run start                   # serve the build
 npm run lint                    # next lint — NOT configured: it prompts to set ESLint up, so it is not part of the bar
-npx tsc --noEmit                # typecheck — there is no test suite
+npx tsc --noEmit                # typecheck
+npm test                        # payment integration tests (in-memory MongoDB + mock gateway, ~5s)
+npm run test:e2e                # payment flows in a real browser against `next dev` (~2 min)
 ```
+
+The payment tests never call the real gateway and contain no real pin: `tests/helpers/mock-gateway.ts`
+imitates the documented v2 API (`create`, `startpay`, callback, `verify`, error codes) plus outage
+modes (502, hang → timeout, connection reset). `mongodb-memory-server` downloads a `mongod` binary on
+first run (needs `fastdl.mongodb.org`); the e2e script uses the `playwright` dev dependency and needs
+its Chromium (`npx playwright install chromium` on a fresh machine).
 
 ## Verify before you call anything done
 
-There is **no automated test suite**. The bar is:
+Automated tests exist only for online payment. The bar is:
 
 1. `npx tsc --noEmit` — clean.
 2. `npm run build` — succeeds.
+2b. If you touched anything payment-related (`lib/aqayepardakht.ts`, `lib/order-server.ts`,
+    `lib/wallet-server.ts`, the payment routes, checkout/account/wallet payment UI): `npm test` and
+    `npm run test:e2e` pass.
 3. A real browser pass with Playwright at **390px and 1280px**: zero console errors, zero
    hydration errors, no horizontal scroll, and the thing you changed actually works when clicked.
 

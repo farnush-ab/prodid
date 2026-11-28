@@ -75,8 +75,14 @@ export function WalletView({
   async function recheck(t: PublicTopup) {
     setChecking(t.id);
     try {
-      const r = await adminFetch<{ paid: boolean }>(`/api/admin/wallet/topups/${t.id}`, { method: "PATCH" });
-      toast(r.paid ? "پرداخت تایید شد و کیف پول شارژ شد" : "درگاه پرداخت این تراکنش را تایید نکرد");
+      const r = await adminFetch<{ paid: boolean; pending?: boolean }>(`/api/admin/wallet/topups/${t.id}`, { method: "PATCH" });
+      toast(
+        r.paid
+          ? "پرداخت تایید شد و کیف پول شارژ شد"
+          : r.pending
+            ? "درگاه در دسترس نبود؛ کمی بعد دوباره بررسی کنید"
+            : "درگاه پرداخت این تراکنش را تایید نکرد"
+      );
       load();
     } catch (e) {
       toast(e instanceof Error ? e.message : "بررسی انجام نشد");
@@ -198,6 +204,7 @@ export function WalletView({
                         <div className="adm-cell-sub">
                           {faDateTime(t.createdAt)}
                           {t.trackingNumber ? ` · رهگیری ${t.trackingNumber}` : ""}
+                          {t.sandbox ? " · آزمایشی (سندباکس)" : ""}
                         </div>
                       </td>
                       <td className="amount">{fmtPrice(t.amount)}</td>

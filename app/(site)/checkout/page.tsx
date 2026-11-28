@@ -16,7 +16,7 @@ import {
   type PayMethod,
   type PublicOrder,
 } from "@/lib/order";
-import { requestZarinpalCheckout } from "@/lib/zarinpal-client";
+import { PaymentStartFailed, onPageRestore, recheckPayment, requestZarinpalCheckout } from "@/lib/zarinpal-client";
 import { fmtPrice, qtyLabel } from "@/lib/format";
 import { pageHref } from "@/lib/page";
 import { Cart, useCart, cartItems, cartTotal, cartHasWeightItems } from "@/lib/cart";
@@ -29,8 +29,21 @@ import { AppModal } from "@/components/AppModal";
 import { LoginPanel } from "@/components/LoginPanel";
 import { PaymentSheet } from "@/components/PaymentSheet";
 
-function SuccessBox({ order, paid }: { order: PublicOrder | null; paid?: boolean }) {
-  const onlinePaid = paid || order?.paymentStatus === "paid";
+function SuccessBox({ order, paid, loading }: { order: PublicOrder | null; paid?: boolean; loading?: boolean }) {
+  /* ?paid=1 در آدرس فقط یک اشاره است و هر کسی می‌تواند آن را بسازد؛ «پرداخت انجام شد»
+     فقط وقتی نشان داده می‌شود که وضعیت سفارش از سرور «پرداخت‌شده» برگردد. */
+  const onlinePaid = order?.paymentStatus === "paid";
+  if (paid && loading && !onlinePaid) {
+    return (
+      <div className="success-box" aria-live="polite" aria-busy="true">
+        <div className="s-ico">
+          <Icon name="card" />
+        </div>
+        <h2>در حال دریافت وضعیت پرداخت…</h2>
+        <p className="muted">چند لحظه صبر کنید.</p>
+      </div>
+    );
+  }
   if (!order) {
     return (
       <div className="success-box">
@@ -215,6 +228,10 @@ function CheckoutForm() {
     }
   }
 
+  // برگشت از صفحهٔ درگاه با دکمهٔ Back: دکمه‌ها از حالت «در حال انتقال» آزاد شوند
+  // (پیش از return شرطی، تا ترتیب hookها ثابت بماند)
+  useEffect(() => onPageRestore(() => setBusy(false)), []);
+
   if (!items.length) {
     return (
       <div className="empty-state">
@@ -348,7 +365,22 @@ function CheckoutForm() {
       if (order.viewToken) q.set("t", order.viewToken);
       router.push(`${pageHref("checkout")}?${q.toString()}`);
     } catch (err) {
+      const created = err instanceof PaymentStartFailed ? err.order : undefined;
       toast(err instanceof Error ? err.message : "اتصال به درگاه انجام نشد");
+      if (created) {
+        // سفارش ثبت شده؛ سبد خالی می‌شود و کاربر از صفحهٔ همان سفارش دوباره پرداخت می‌کند
+        Profile.write({ name: n, phone: ph, address: addr });
+        try {
+          sessionStorage.setItem(LAST_ORDER_KEY, JSON.stringify(created));
+        } catch {
+          /* ignore */
+        }
+        Cart.clear();
+        setModal(null);
+        const q = new URLSearchParams({ pay: "failed", no: created.orderNo });
+        if (created.viewToken) q.set("t", created.viewToken);
+        router.push(`${pageHref("checkout")}?${q.toString()}`);
+      }
       setBusy(false);
     }
   }
@@ -672,20 +704,35 @@ function CheckoutForm() {
 function PayFailedBox({
   order,
   onRetry,
+  onRecheck,
   busy,
+  checking,
+  pending,
 }: {
   order: PublicOrder | null;
   onRetry: () => void;
+  onRecheck: () => void;
   busy: boolean;
+  checking: boolean;
+  /** نتیجهٔ پرداخت از درگاه نرسید (قطعی ارتباط هنگام تایید) — نه «ناموفق» */
+  pending?: boolean;
 }) {
   return (
-    <div className="success-box">
-      <div className="s-ico" style={{ background: "var(--wine-tint, #f3e6e6)", color: "var(--wine)" }}>
-        <Icon name="close" />
+    <div className="success-box" aria-live="polite">
+      <div
+        className="s-ico"
+        style={pending ? undefined : { background: "var(--wine-tint, #f3e6e6)", color: "var(--wine)" }}
+      >
+        <Icon name={pending ? "card" : "close"} />
       </div>
-      <h2>پرداخت انجام نشد</h2>
+      <h2>{pending ? "پرداخت در حال بررسی است" : "پرداخت انجام نشد"}</h2>
       <p>
-        {order ? (
+        {pending ? (
+          <>
+            پاسخ نهایی درگاه برای سفارش {order ? <b className="num" dir="ltr">{order.orderNo}</b> : null} هنوز نرسیده است. اگر مبلغی از
+            حساب شما کم شده، دوباره پرداخت نکنید؛ چند لحظه بعد «بررسی دوبارهٔ پرداخت» را بزنید.
+          </>
+        ) : order ? (
           <>
             سفارش <b className="num" dir="ltr">{order.orderNo}</b> ثبت شده است. می‌توانید دوباره پرداخت کنید یا بعداً از حساب کاربری اقدام کنید.
           </>
@@ -693,8 +740,18 @@ function PayFailedBox({
           "پرداخت لغو شد یا تایید نشد. اگر مبلغی کم شده باشد، معمولاً ظرف مدت کوتاهی به حساب برمی‌گردد."
         )}
       </p>
-      {order && canPayOnlineOrder(order) ? (
-        <button type="button" className="btn btn-primary btn-block" disabled={busy} onClick={onRetry}>
+      {order?.payCheckable ? (
+        <button
+          type="button"
+          className={`btn btn-block ${pending ? "btn-primary" : "btn-light"}`}
+          disabled={checking || busy}
+          onClick={onRecheck}
+        >
+          <Icon name="check" /> {checking ? "در حال بررسی…" : "بررسی دوبارهٔ پرداخت"}
+        </button>
+      ) : null}
+      {order && canPayOnlineOrder(order) && !pending ? (
+        <button type="button" className="btn btn-primary btn-block mt-1" disabled={busy || checking} onClick={onRetry}>
           <Icon name="card" /> {busy ? "در حال انتقال…" : "تلاش دوباره پرداخت"}
         </button>
       ) : null}
@@ -710,13 +767,25 @@ function PayFailedBox({
 
 function CheckoutContent() {
   const params = useSearchParams();
+  const router = useRouter();
   const done = params.get("done") === "1";
-  const payFailed = params.get("pay") === "failed";
+  const payPending = params.get("pay") === "pending";
+  const payFailed = params.get("pay") === "failed" || payPending;
   const paid = params.get("paid") === "1";
   const no = params.get("no");
   const token = params.get("t");
   const [order, setOrder] = useState<PublicOrder | null>(null);
+  const [loading, setLoading] = useState(Boolean(no));
   const [retrying, setRetrying] = useState(false);
+  const [checking, setChecking] = useState(false);
+
+  useEffect(() => onPageRestore(() => setRetrying(false)), []);
+
+  function goPaid(o: PublicOrder) {
+    const q = new URLSearchParams({ done: "1", paid: "1", no: o.orderNo });
+    if (o.viewToken || token) q.set("t", (o.viewToken || token)!);
+    router.replace(`${pageHref("checkout")}?${q.toString()}`);
+  }
 
   useEffect(() => {
     if (!done && !payFailed) return;
@@ -729,34 +798,79 @@ function CheckoutContent() {
     } catch {
       /* ignore */
     }
-    if (!no) return;
+    if (!no) {
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
     const q = token ? `?t=${encodeURIComponent(token)}` : "";
     fetch(`/api/orders/${encodeURIComponent(no)}${q}`)
       .then((r) => (r.ok ? r.json() : null))
       .then((data) => {
         if (data?.order) setOrder(data.order);
       })
-      .catch(() => {});
+      .catch(() => {})
+      .finally(() => setLoading(false));
   }, [done, payFailed, no, token]);
 
   async function retryPayment() {
-    if (!order || retrying) return;
+    if (!order || retrying || checking) return;
     setRetrying(true);
     try {
       const result = await requestZarinpalCheckout({ orderNo: order.orderNo });
-      window.location.href = result.paymentUrl;
+      if (result.paymentUrl) {
+        window.location.href = result.paymentUrl;
+        return;
+      }
+      // تراکنش قبلی همین حالا از درگاه تایید شد؛ پرداخت دوباره لازم نیست
+      toast("پرداخت قبلی این سفارش تایید شد");
+      goPaid(result.order);
+      setRetrying(false);
     } catch (err) {
       toast(err instanceof Error ? err.message : "اتصال به درگاه انجام نشد");
       setRetrying(false);
     }
   }
 
+  async function recheck() {
+    if (!order || checking || retrying) return;
+    setChecking(true);
+    try {
+      const r = await recheckPayment({ orderNo: order.orderNo, t: token || order.viewToken });
+      if (r.order) setOrder(r.order);
+      if (r.paid) {
+        toast("پرداخت تایید شد");
+        goPaid(r.order || order);
+      } else if (r.pending) {
+        toast("درگاه هنوز پاسخ نداده؛ کمی بعد دوباره بررسی کنید");
+      } else {
+        toast("درگاه این پرداخت را تایید نکرد");
+        if (payPending) {
+          const q = new URLSearchParams({ pay: "failed", no: order.orderNo });
+          if (token) q.set("t", token);
+          router.replace(`${pageHref("checkout")}?${q.toString()}`);
+        }
+      }
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "بررسی پرداخت انجام نشد");
+    } finally {
+      setChecking(false);
+    }
+  }
+
   return (
     <main className="container" id="checkout-wrap">
-      {done ? (
-        <SuccessBox order={order} paid={paid} />
+      {done || (payFailed && order?.paymentStatus === "paid") ? (
+        <SuccessBox order={order} paid={paid} loading={loading} />
       ) : payFailed ? (
-        <PayFailedBox order={order} busy={retrying} onRetry={retryPayment} />
+        <PayFailedBox
+          order={order}
+          busy={retrying}
+          checking={checking}
+          pending={payPending && order?.paymentStatus !== "paid"}
+          onRetry={retryPayment}
+          onRecheck={recheck}
+        />
       ) : (
         <CheckoutForm />
       )}

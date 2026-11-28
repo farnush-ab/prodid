@@ -48,6 +48,7 @@ export function OrdersView({
   onMarkPaid,
   onSaveTotals,
   onRefundToWallet,
+  onRecheckPayment,
 }: {
   orders: AdminOrder[];
   statusFilter: OrderStatus | "all";
@@ -58,6 +59,8 @@ export function OrdersView({
   onSaveTotals?: (orderNo: string, finalTotal: number | null, deliveryFee: number | null) => void;
   /** فقط برای نقش‌هایی که اجازهٔ جابه‌جایی پول دارند */
   onRefundToWallet?: (orderNo: string) => void;
+  /** وضعیت آخرین تراکنش آنلاین را از خود درگاه بپرس */
+  onRecheckPayment?: (orderNo: string) => void;
 }) {
   const [search, setSearch] = useState("");
   const [openOrderNo, setOpenOrderNo] = useState<string | null>(null);
@@ -291,6 +294,7 @@ export function OrdersView({
                 <div className="val" dir="ltr" style={{ textAlign: "right" }}>
                   {openOrder.payRef}
                 </div>
+                {openOrder.paySandbox ? <span className="hint">آزمایشی (سندباکس) — پول واقعی دریافت نشده</span> : null}
               </div>
             ) : null}
             <div className="adm-dblock">
@@ -358,6 +362,11 @@ export function OrdersView({
               <a className="btn btn-outline btn-sm" href={`tel:${openOrder.customer.phone}`}>
                 <Icon name="phone" /> تماس
               </a>
+              {onRecheckPayment && openOrder.payCheckable ? (
+                <button type="button" className="btn btn-outline btn-sm" onClick={() => onRecheckPayment(openOrder.orderNo)}>
+                  <Icon name="card" /> بررسی دوبارهٔ پرداخت از درگاه
+                </button>
+              ) : null}
               {openOrder.paymentStatus === "unpaid" && openOrder.paymentMethod !== "cod" ? (
                 <button type="button" className="btn btn-outline btn-sm" onClick={() => onMarkPaid(openOrder.orderNo)}>
                   <Icon name="wallet" /> ثبت پرداخت

@@ -25,8 +25,11 @@ import {
   aqayepardakhtCreate,
   aqayepardakhtVerify,
   isAqayepardakhtConfigured,
+  isAqayepardakhtSandbox,
   AQP_MAX_AMOUNT,
+  AQP_MIN_AMOUNT,
 } from "@/lib/aqayepardakht";
+import { paymentLog } from "@/lib/payment-log";
 import {
   WALLET_TXN_LABEL,
   type PublicTopup,
@@ -68,6 +71,7 @@ export function toPublicTopup(d: WalletTopupDoc & { _id: unknown }, name = ""): 
     amount: d.amount,
     status: d.status === "verifying" ? "pending" : d.status,
     trackingNumber: d.trackingNumber || "",
+    ...(d.sandbox ? { sandbox: true } : {}),
     createdAt: (d.createdAt || new Date()).toISOString(),
   };
 }
@@ -257,6 +261,9 @@ export async function startTopup(user: { id: string; phone: string }, rawAmount:
   if (!Number.isFinite(amount) || amount < w.minTopup) {
     throw new WalletError(`کمترین مبلغ شارژ ${w.minTopup.toLocaleString("fa-IR")} تومان است`);
   }
+  if (amount < AQP_MIN_AMOUNT) {
+    throw new WalletError(`کمترین مبلغ قابل پرداخت با درگاه ${AQP_MIN_AMOUNT.toLocaleString("fa-IR")} تومان است`);
+  }
   if (amount > AQP_MAX_AMOUNT) {
     throw new WalletError(`مبلغ هر شارژ حداکثر ${AQP_MAX_AMOUNT.toLocaleString("fa-IR")} تومان است`);
   }
@@ -274,9 +281,10 @@ export async function startTopup(user: { id: string; phone: string }, rawAmount:
     phone: user.phone,
     amount,
     status: "pending",
+    sandbox: isAqayepardakhtSandbox(),
   });
   try {
-    const { transid, paymentUrl } = await aqayepardakhtCreate({
+    const { transid, paymentUrl, sandbox } = await aqayepardakhtCreate({
       amountToman: amount,
       appUrl,
       invoiceId: topup.invoiceId,
@@ -284,19 +292,32 @@ export async function startTopup(user: { id: string; phone: string }, rawAmount:
       description: `شارژ کیف پول پرودید — ${topup.invoiceId}`,
     });
     topup.transid = transid;
+    topup.sandbox = sandbox;
     await topup.save();
+    paymentLog("info", "create.ok", { kind: "topup", invoiceId: topup.invoiceId, transid, amount, sandbox });
     return { paymentUrl, invoiceId: topup.invoiceId };
   } catch (err) {
     topup.status = "failed";
-    topup.error = err instanceof Error ? err.message : "خطا";
+    topup.error = err instanceof Error ? err.message.slice(0, 200) : "خطا";
     await topup.save();
+    paymentLog("warn", "create.failed", {
+      kind: "topup",
+      invoiceId: topup.invoiceId,
+      code: (err as AqayepardakhtError).code,
+      message: err instanceof Error ? err.message : "",
+    });
     throw err;
   }
 }
 
+/** ردیفی که بیش از این در «verifying» مانده یعنی پردازشش وسط کار قطع شده و می‌شود دوباره گرفتش */
+export const STALE_VERIFYING_MS = 2 * 60 * 1000;
+
 /**
  * بازگشت از درگاه برای یک شارژ. ایمن برای چند بار صدا زدن: فقط یک
- * درخواست می‌تواند وضعیت را از pending/failed به verifying ببرد.
+ * درخواست می‌تواند وضعیت را از pending/failed (یا verifying کهنه) به
+ * verifying ببرد، و واریز با کلید یکتای topup:<invoice> فقط یک بار انجام می‌شود.
+ * خطای ارتباطی هنگام تایید، شارژ را «ناموفق» نمی‌کند (pending می‌ماند).
  */
 export async function finalizeTopup(params: {
   transid?: string;
@@ -306,22 +327,40 @@ export async function finalizeTopup(params: {
   cardNumber?: string;
   /** بررسی دوبارهٔ دستی از پنل: حتی اگر درگاه status=0 گفته باشد از خود درگاه بپرس */
   force?: boolean;
-}) {
+}): Promise<{ topup: WalletTopupDoc & { _id: unknown }; paid: boolean; pending: boolean }> {
   await dbConnect();
-  const q = params.transid ? { transid: params.transid } : { invoiceId: params.invoiceId };
+  const transid = String(params.transid || "").trim();
+  const invoiceId = String(params.invoiceId || "").trim();
+  if (!transid && !invoiceId) throw new WalletError("اطلاعات بازگشت درگاه ناقص است", 400);
+  const q = transid ? { transid } : { invoiceId };
   const topup = await WalletTopup.findOne(q);
-  if (!topup) throw new WalletError("درخواست شارژ پیدا نشد", 404);
-  if (topup.status === "paid") return { topup, paid: true as const };
+  if (!topup) {
+    paymentLog("warn", "callback.unknown_transaction", { kind: "topup", transid, invoiceId });
+    throw new WalletError("درخواست شارژ پیدا نشد", 404);
+  }
+  if (transid && invoiceId && topup.invoiceId !== invoiceId) {
+    paymentLog("warn", "callback.invoice_mismatch", { kind: "topup", invoiceId, transid });
+    throw new WalletError("اطلاعات بازگشت درگاه با درخواست شارژ هم‌خوانی ندارد", 400);
+  }
+  const log = { kind: "topup", invoiceId: topup.invoiceId, transid: topup.transid, amount: topup.amount, sandbox: topup.sandbox };
+  if (topup.status === "paid") {
+    paymentLog("info", "verify.duplicate", log);
+    return { topup, paid: true, pending: false };
+  }
+  if (!topup.transid) throw new WalletError("این درخواست هیچ‌وقت به درگاه نرسیده است", 400);
 
   const claimed = await WalletTopup.findOneAndUpdate(
-    { _id: topup._id, status: { $in: ["pending", "failed"] } },
+    {
+      _id: topup._id,
+      $or: [{ status: { $in: ["pending", "failed"] } }, { status: "verifying", updatedAt: { $lt: new Date(Date.now() - STALE_VERIFYING_MS) } }],
+    },
     { $set: { status: "verifying" } },
-    { new: true }
+    { returnDocument: "after" }
   );
   if (!claimed) {
     // درخواست هم‌زمان دیگری در حال تایید است
     const now = await WalletTopup.findById(topup._id);
-    return { topup: now || topup, paid: now?.status === "paid" };
+    return { topup: now || topup, paid: now?.status === "paid", pending: now?.status !== "paid" };
   }
 
   if (params.trackingNumber) claimed.trackingNumber = String(params.trackingNumber).slice(0, 64);
@@ -331,31 +370,47 @@ export async function finalizeTopup(params: {
     claimed.status = "failed";
     claimed.error = "پرداخت توسط کاربر انجام نشد یا لغو شد";
     await claimed.save();
-    return { topup: claimed, paid: false as const };
+    paymentLog("info", "verify.failed", { ...log, code: Number(params.status) || 0, message: claimed.error });
+    return { topup: claimed, paid: false, pending: false };
   }
 
   try {
-    await aqayepardakhtVerify({ amountToman: claimed.amount, transid: claimed.transid });
+    await aqayepardakhtVerify({ amountToman: claimed.amount, transid: claimed.transid, sandbox: claimed.sandbox });
   } catch (err) {
-    claimed.status = "failed";
-    claimed.error = err instanceof Error ? err.message : "تایید ناموفق";
+    if (!(err instanceof AqayepardakhtError)) {
+      claimed.status = "pending";
+      await claimed.save();
+      throw err;
+    }
+    claimed.status = err.transient ? "pending" : "failed";
+    claimed.error = err.message.slice(0, 200);
     await claimed.save();
-    if (err instanceof AqayepardakhtError) return { topup: claimed, paid: false as const };
-    throw err;
+    paymentLog(err.transient ? "warn" : "info", err.transient ? "verify.transient" : "verify.failed", { ...log, code: err.code, message: err.message });
+    return { topup: claimed, paid: false, pending: err.transient };
   }
 
-  await creditWallet({
-    userId: claimed.userId,
-    amount: claimed.amount,
-    type: "topup",
-    ref: claimed.trackingNumber || claimed.invoiceId,
-    note: "شارژ آنلاین",
-    dedupe: `topup:${claimed.invoiceId}`,
-  });
+  try {
+    await creditWallet({
+      userId: claimed.userId,
+      amount: claimed.amount,
+      type: "topup",
+      ref: claimed.trackingNumber || claimed.invoiceId,
+      note: claimed.sandbox ? "شارژ آنلاین (آزمایشی)" : "شارژ آنلاین",
+      dedupe: `topup:${claimed.invoiceId}`,
+    });
+  } catch (err) {
+    // پول رسیده ولی واریز به دفتر نشد: pending بماند تا با بررسی دوباره (dedupe دارد) کامل شود
+    claimed.status = "pending";
+    claimed.error = "تایید شد ولی واریز به کیف پول کامل نشد";
+    await claimed.save();
+    paymentLog("error", "credit.failed", { ...log, message: err instanceof Error ? err.message : "" });
+    throw err;
+  }
   claimed.status = "paid";
   claimed.error = "";
   await claimed.save();
-  return { topup: claimed, paid: true as const };
+  paymentLog("info", "verify.paid", log);
+  return { topup: claimed, paid: true, pending: false };
 }
 
 export async function listTopups(limit = 100): Promise<PublicTopup[]> {
