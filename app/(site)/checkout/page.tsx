@@ -68,6 +68,11 @@ function SuccessBox({ order, paid }: { order: PublicOrder | null; paid?: boolean
           {onlinePaid ? "پرداخت آنلاین با موفقیت تایید شد." : "سفارش ثبت شده؛ پرداخت هنوز تکمیل نشده است."}
         </p>
       ) : null}
+      {onlinePaid && order.payRef ? (
+        <p className="muted" style={{ marginTop: "-12px" }}>
+          کد رهگیری پرداخت: <b dir="ltr">{order.payRef}</b>
+        </p>
+      ) : null}
       <p className="muted" style={{ marginTop: "-12px" }}>
         {dayLabel(order.day)} — ساعت {slotLabel(order.slot)}
       </p>

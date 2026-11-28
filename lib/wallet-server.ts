@@ -257,7 +257,9 @@ export async function startTopup(user: { id: string; phone: string }, rawAmount:
   if (!Number.isFinite(amount) || amount < w.minTopup) {
     throw new WalletError(`کمترین مبلغ شارژ ${w.minTopup.toLocaleString("fa-IR")} تومان است`);
   }
-  if (amount > AQP_MAX_AMOUNT) throw new WalletError("مبلغ هر شارژ حداکثر ۵۰ میلیون تومان است");
+  if (amount > AQP_MAX_AMOUNT) {
+    throw new WalletError(`مبلغ هر شارژ حداکثر ${AQP_MAX_AMOUNT.toLocaleString("fa-IR")} تومان است`);
+  }
   const balance = await getBalance(user.id);
   if (balance + amount > w.maxBalance) {
     throw new WalletError(`سقف موجودی کیف پول ${w.maxBalance.toLocaleString("fa-IR")} تومان است`);

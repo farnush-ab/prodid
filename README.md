@@ -120,7 +120,7 @@ api/orders, orders/[no]     create / list-mine / fetch one (guest access via vie
 api/coupons                 list the offers available to the caller / preview a coupon code
 api/payments/zarinpal/request   start an online payment (name is historical: it uses whichever gateway is active)
 api/payments/zarinpal/callback  ZarinPal return
-api/payments/aqayepardakht/callback  آقای پرداخت return (POST form) — W… invoice = wallet top-up, PD… = order
+api/payments/aqayepardakht/callback  آقای پرداخت return (GET or POST) — W… invoice = wallet top-up, PD… = order
 api/wallet, wallet/topup    the logged-in customer's wallet summary / start a top-up
 api/media/products/[file]   serves uploaded images out of the uploads/ volume
 api/admin/*                 state, orders, products, categories, coupons, customers, team,
@@ -161,6 +161,15 @@ npm run dev                     # http://localhost:3000
 MongoDB, the storefront still renders but `/api/catalog`, auth, orders, account and the whole admin
 panel return 500 — expect that in a sandbox and do not "fix" it by mocking the database.
 `ADMIN_PHONES` (comma-separated) decides who becomes an owner on first seed.
+
+**Online payments (آقای پرداخت).** Set `AQAYEPARDAKHT_PIN` to the gateway pin — the panel calls it
+«پین درگاه», and it is the same value as the merchant ID (`AQAYEPARDAKHT_MERCHANT_ID` is accepted as an
+alias). For a dry run with no real money set `AQAYEPARDAKHT_SANDBOX=1` (the client then uses
+`pin=sandbox` and `/startpay/sandbox/…`). The callback URL the gateway must have approved is
+`<NEXTAUTH_URL>/api/payments/aqayepardakht/callback`, and its domain must match the domain registered
+for the gateway, otherwise the gateway rejects the request (`-15`) or the redirect with a bad referrer
+(`-16`). Online payment is only shown to customers when `features.onlinePay` is on in the admin
+settings. Wallet top-ups use the same gateway and do not need that flag.
 
 ```bash
 npm run build                   # production build

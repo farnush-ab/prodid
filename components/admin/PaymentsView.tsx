@@ -159,7 +159,7 @@ export function PaymentsView({
           </div>
           <div className="acc-setting-row" style={{ margin: "0 18px" }}>
             <div>
-              <b>فعال‌سازی زرین‌پال</b>
+              <b>فعال‌سازی پرداخت آنلاین</b>
               <span className="hint">گزینه پرداخت آنلاین در تسویه‌حساب دیده می‌شود</span>
             </div>
             <label className="acc-switch">
@@ -176,7 +176,9 @@ export function PaymentsView({
             </label>
           </div>
           <p className="hint" style={{ padding: "0 18px 18px" }}>
-            با روشن کردن این گزینه، «پرداخت آنلاین» در تسویه‌حساب دیده می‌شود. مرچنت‌آیدی و حالت سندباکس را در متغیرهای محیطی سرور تنظیم کنید.
+            با روشن کردن این گزینه، «پرداخت آنلاین» در تسویه‌حساب دیده می‌شود. پین (مرچنت‌آیدی) درگاه آقای پرداخت را در
+            متغیر <span dir="ltr">AQAYEPARDAKHT_PIN</span> و حالت آزمایشی را در <span dir="ltr">AQAYEPARDAKHT_SANDBOX</span> روی
+            سرور تنظیم کنید.
           </p>
         </div>
       </div>

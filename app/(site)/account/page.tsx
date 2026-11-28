@@ -494,6 +494,12 @@ function OrderCard({
         {o.walletUsed ? ` — از کیف پول ${fmtPrice(o.walletUsed)} تومان` : ""}
         {o.cashback ? ` — هدیه به کیف پول ${fmtPrice(o.cashback)} تومان` : ""}
         {o.status === "cancelled" && (o.walletUsed || o.refundedToWallet) ? " — مبلغ به کیف پول برگشت" : ""}
+        {o.paymentStatus === "paid" && o.payRef ? (
+          <>
+            {" — کد رهگیری پرداخت: "}
+            <b dir="ltr">{o.payRef}</b>
+          </>
+        ) : null}
       </div>
       <div className="order-actions">
         {canPayOnlineOrder(o) ? (

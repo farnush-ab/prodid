@@ -31,7 +31,7 @@ const FA_ERRORS: Record<number, string> = {
   [-2]: "کد پین درگاه خالی است",
   [-3]: "آدرس بازگشت خالی است",
   [-4]: "مبلغ وارد شده اشتباه است",
-  [-5]: "مبلغ باید بین ۱۰۰ تومان تا ۵۰ میلیون تومان باشد",
+  [-5]: "مبلغ باید بین ۱٬۰۰۰ تا ۴۰۰٬۰۰۰٬۰۰۰ تومان باشد",
   [-6]: "کد پین درگاه اشتباه است",
   [-7]: "کد تراکنش خالی است",
   [-8]: "تراکنش مورد نظر وجود ندارد",
@@ -39,13 +39,17 @@ const FA_ERRORS: Record<number, string> = {
   [-10]: "مبلغ با مبلغ تراکنش مطابقت ندارد",
   [-11]: "درگاه در انتظار تایید و یا غیرفعال است",
   [-12]: "امکان ارسال درخواست برای این پذیرنده وجود ندارد",
-  [-13]: "شماره کارت باید ۱۶ رقم باشد",
+  [-13]: "شماره کارت باید ۱۶ رقم چسبیده به هم باشد",
+  [-14]: "درگاه روی سایت دیگری در حال استفاده است",
+  [-15]: "آدرس بازگشت با دامنهٔ تاییدشدهٔ درگاه مغایرت دارد",
+  [-16]: "ارجاع‌دهنده نامعتبر است (Referer ارسال نشده)",
+  [-17]: "مقدار callback_method باید POST یا GET باشد",
   0: "پرداخت انجام نشد",
 };
 
-/** کمترین و بیشترین مبلغی که درگاه می‌پذیرد (تومان) */
-export const AQP_MIN_AMOUNT = 1000;
-export const AQP_MAX_AMOUNT = 50_000_000;
+/** کمترین و بیشترین مبلغی که درگاه می‌پذیرد (تومان) — طبق مستندات v2 */
+export const AQP_MIN_AMOUNT = 1_000;
+export const AQP_MAX_AMOUNT = 400_000_000;
 
 function truthy(v: string | undefined) {
   return ["1", "true", "yes", "on"].includes((v || "").trim().toLowerCase());
@@ -56,13 +60,18 @@ export function isAqayepardakhtSandbox() {
 }
 
 export function isAqayepardakhtConfigured() {
-  return isAqayepardakhtSandbox() || Boolean((process.env.AQAYEPARDAKHT_PIN || "").trim());
+  return isAqayepardakhtSandbox() || Boolean(pinValue());
+}
+
+/** مرچنت‌آیدی همان «پین درگاه» است؛ هر دو نام env پذیرفته می‌شوند. */
+function pinValue() {
+  return (process.env.AQAYEPARDAKHT_PIN || process.env.AQAYEPARDAKHT_MERCHANT_ID || "").trim();
 }
 
 function pin(): string {
   if (isAqayepardakhtSandbox()) return "sandbox";
-  const p = (process.env.AQAYEPARDAKHT_PIN || "").trim();
-  if (!p) throw new AqayepardakhtError("پین درگاه آقای پرداخت روی سرور تنظیم نشده است", 503);
+  const p = pinValue();
+  if (!p) throw new AqayepardakhtError("پین (مرچنت‌آیدی) درگاه آقای پرداخت روی سرور تنظیم نشده است", 503);
   return p;
 }
 
@@ -120,6 +129,8 @@ export async function aqayepardakhtCreate(input: {
     pin: pin(),
     amount: toAmount(input.amountToman),
     callback: aqayepardakhtCallbackUrl(input.appUrl),
+    // طبق مستندات، GET برای بازگشت توصیه شده؛ callback ما هر دو را می‌پذیرد.
+    callback_method: "GET",
     invoice_id: input.invoiceId,
     ...(input.mobile ? { mobile: input.mobile } : {}),
     ...(input.description ? { description: input.description.slice(0, 250) } : {}),
@@ -138,6 +149,7 @@ export async function aqayepardakhtVerify(input: { amountToman: number; transid:
   if (!transid) throw new AqayepardakhtError("شناسه تراکنش خالی است", 400);
   const json = await post("/api/v2/verify", { pin: pin(), amount: toAmount(input.amountToman), transid });
   const code = codeOf(json);
-  if (json.status === "success" && (code === 1 || code === 2 || code === undefined)) return true;
+  // فقط ۱ (پرداخت موفق) و ۲ (قبلا تایید شده) پذیرفته می‌شوند؛ نبودِ کد یعنی پاسخ نامعتبر.
+  if (json.status === "success" && (code === 1 || code === 2)) return true;
   throw new AqayepardakhtError((code != null && FA_ERRORS[code]) || "تایید پرداخت ناموفق بود", 502, code);
 }

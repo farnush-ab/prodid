@@ -285,6 +285,14 @@ export function OrdersView({
                 <PayStatusPill status={openOrder.paymentStatus} />
               </div>
             </div>
+            {openOrder.payRef ? (
+              <div className="adm-dblock">
+                <label>کد رهگیری پرداخت</label>
+                <div className="val" dir="ltr" style={{ textAlign: "right" }}>
+                  {openOrder.payRef}
+                </div>
+              </div>
+            ) : null}
             <div className="adm-dblock">
               <label>موبایل</label>
               <div className="val" dir="ltr" style={{ textAlign: "right" }}>

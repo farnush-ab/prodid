@@ -113,8 +113,8 @@ export function SettingsView({
         </div>
         <div className="acc-setting-row" style={{ margin: "0 18px" }}>
           <div>
-            <b>پرداخت آنلاین (زرین‌پال)</b>
-            <span className="hint">گزینه پرداخت آنلاین در تسویه‌حساب دیده می‌شود؛ مرچنت‌آیدی زرین‌پال از env خوانده می‌شود</span>
+            <b>پرداخت آنلاین (آقای پرداخت)</b>
+            <span className="hint">گزینه پرداخت آنلاین در تسویه‌حساب دیده می‌شود؛ پین/مرچنت‌آیدی از AQAYEPARDAKHT_PIN خوانده می‌شود</span>
           </div>
           <label className="acc-switch">
             <input type="checkbox" checked={features.onlinePay} onChange={(e) => onSaveFeatures({ ...features, onlinePay: e.target.checked })} />
