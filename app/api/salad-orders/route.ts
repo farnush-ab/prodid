@@ -1,10 +1,24 @@
 import { NextResponse } from "next/server";
 import { getAuthSession } from "@/lib/session";
 import { OrderError } from "@/lib/order-server";
-import { createSaladOrder, type CreateSaladOrderInput } from "@/lib/salad-order-server";
+import { SaladPaymentStartError, placeSaladOrder, type CreateSaladOrderInput } from "@/lib/salad-order-server";
+import { AqayepardakhtError } from "@/lib/aqayepardakht";
 
 export const runtime = "nodejs";
 
+function appUrlFrom(req: Request) {
+  const env = (process.env.NEXTAUTH_URL || "").replace(/\/$/, "");
+  if (env) return env;
+  const host = req.headers.get("x-forwarded-host") || req.headers.get("host");
+  const proto = req.headers.get("x-forwarded-proto") || "http";
+  return host ? `${proto}://${host}` : "http://localhost:3000";
+}
+
+/**
+ * ثبت سفارش سالاد. با pay: "online" همان لحظه تراکنش درگاه ساخته می‌شود و
+ * paymentUrl برمی‌گردد؛ مرورگر مستقیم به درگاه می‌رود.
+ *   → { order, paymentUrl }   (paymentUrl خالی = درگاه لازم نیست)
+ */
 export async function POST(req: Request) {
   let body: CreateSaladOrderInput;
   try {
@@ -18,10 +32,14 @@ export async function POST(req: Request) {
     session?.user?.id && session.user.phone ? { id: session.user.id, phone: session.user.phone } : null;
 
   try {
-    const order = await createSaladOrder(body, user);
-    return NextResponse.json({ order });
+    const result = await placeSaladOrder(body, user, appUrlFrom(req));
+    return NextResponse.json(result);
   } catch (err) {
-    if (err instanceof OrderError) {
+    if (err instanceof SaladPaymentStartError) {
+      // سفارش ثبت شده ولی درگاه باز نشد: سفارش را برمی‌گردانیم تا دوباره ساخته نشود
+      return NextResponse.json({ error: err.message, order: err.order }, { status: err.status });
+    }
+    if (err instanceof OrderError || err instanceof AqayepardakhtError) {
       return NextResponse.json({ error: err.message }, { status: err.status });
     }
     console.error(err);

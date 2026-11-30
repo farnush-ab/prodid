@@ -300,6 +300,32 @@ export default function AdminPage() {
               setSaladOrders((prev) => prev.map((o) => (o.orderNo === orderNo ? data.order : o)));
             });
           }}
+          onMarkPaid={
+            canMutate(role, "payments")
+              ? async (orderNo) => {
+                  await run("پرداخت سفارش سالاد ثبت شد", async () => {
+                    const data = await adminFetch<{ order: PublicSaladOrder }>(`/api/admin/salad-orders/${encodeURIComponent(orderNo)}`, {
+                      method: "PATCH",
+                      body: JSON.stringify({ action: "markPaid" }),
+                    });
+                    setSaladOrders((prev) => prev.map((o) => (o.orderNo === orderNo ? data.order : o)));
+                  });
+                }
+              : undefined
+          }
+          onRefundToWallet={
+            canMutate(role, "wallet")
+              ? async (orderNo) => {
+                  await run("مبلغ به کیف پول مشتری برگشت", async () => {
+                    const data = await adminFetch<{ order: PublicSaladOrder }>(`/api/admin/salad-orders/${encodeURIComponent(orderNo)}`, {
+                      method: "PATCH",
+                      body: JSON.stringify({ action: "refundToWallet" }),
+                    });
+                    setSaladOrders((prev) => prev.map((o) => (o.orderNo === orderNo ? data.order : o)));
+                  });
+                }
+              : undefined
+          }
         />
       )}
       {view === "salad-catalog" && (

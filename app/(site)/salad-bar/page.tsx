@@ -18,6 +18,12 @@ import { faNum } from "@/lib/format";
 import { BRAND } from "@/lib/data";
 import { toast } from "@/lib/toast";
 import { AppModal } from "@/components/AppModal";
+import { useSession } from "next-auth/react";
+import { LoginPanel } from "@/components/LoginPanel";
+import { onPageRestore, recheckPayment } from "@/lib/zarinpal-client";
+import { useCatalog } from "@/lib/catalog-store";
+import { walletShare, type WalletSummary } from "@/lib/wallet";
+import { saladPayLabel, type PublicSaladOrder } from "@/lib/salad-order";
 import {
   SALAD_DELIVERY_FEE,
   SALAD_DELIVERY_SLOTS,
@@ -36,6 +42,13 @@ import {
   type SaladWay,
 } from "@/lib/salad";
 import { useSaladCatalog } from "@/lib/catalog-store";
+
+/* آخرین سفارش سالاد این مرورگر — اگر کاربر از درگاه بدون بازگشت خودکار
+   برگردد، صفحه هنوز می‌داند کدام سفارش را نشان دهد */
+const LAST_SALAD_KEY = "prodid_last_salad_order";
+
+type PayChoice = "online" | "cod";
+type ResultState = "paid" | "pending" | "failed" | "placed";
 import { saladImageSrc } from "@/lib/salad-image";
 import { SALAD_KIND, saladBowlSvg, saladIconSvg, saladPieceSvg } from "@/lib/salad-art";
 
@@ -168,9 +181,21 @@ export default function SaladBarPage() {
   const [toss, setToss] = useState(0);
   const [pop, setPop] = useState<{ id: string; from: number } | null>(null);
   const [reviewOpen, setReviewOpen] = useState(false);
-  const [sent, setSent] = useState(false);
   const [sending, setSending] = useState(false);
-  const [orderNo, setOrderNo] = useState("");
+  const { data: session } = useSession();
+  const { features } = useCatalog();
+  const onlineOk = features.onlinePay;
+  /* انتخاب مشتری؛ تا کاتالوگ زنده نیامده onlinePay موقتا false است، پس
+     به‌جای عوض کردن state، روش موثر را مشتق می‌کنیم تا گیر نکند. */
+  const [payPick, setPay] = useState<PayChoice>("online");
+  const pay: PayChoice = onlineOk ? payPick : "cod";
+  const [loginOpen, setLoginOpen] = useState(false);
+  const [walletBalance, setWalletBalance] = useState(0);
+  const [walletOn, setWalletOn] = useState(false);
+  const [useWallet, setUseWallet] = useState(true);
+  /* نتیجهٔ سفارش (بعد از ثبت یا بازگشت از درگاه) — همیشه از سرور خوانده می‌شود */
+  const [result, setResult] = useState<{ order: PublicSaladOrder; state: ResultState; message?: string } | null>(null);
+  const [resultBusy, setResultBusy] = useState(false);
   const bowlRef = useRef<HTMLDivElement | null>(null);
 
   /* نوار پایین این صفحه روی دکمه شناور دستیار می‌افتد؛ با این کلاس
@@ -200,12 +225,63 @@ export default function SaladBarPage() {
     }
   }, [cart]);
 
+  /* موجودی کیف پول برای کاربر واردشده */
+  useEffect(() => {
+    if (!session?.user?.id) {
+      setWalletOn(false);
+      return;
+    }
+    let cancelled = false;
+    fetch("/api/wallet")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data: { wallet?: WalletSummary } | null) => {
+        if (cancelled || !data?.wallet) return;
+        setWalletBalance(data.wallet.balance);
+        setWalletOn(data.wallet.enabled && data.wallet.balance > 0);
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [session?.user?.id]);
+
+  /* برگشت از صفحهٔ درگاه با دکمهٔ «برگشت» مرورگر: قفل دکمه باز شود */
+  useEffect(() => onPageRestore(() => setSending(false)), []);
+
+  /* بازگشت از درگاه: ?order=…&t=…&pay=ok|pending|failed — وضعیت واقعی از سرور */
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const no = q.get("order");
+    if (no) {
+      const t = q.get("t") || "";
+      window.history.replaceState(null, "", window.location.pathname);
+      loadResult(no, t);
+      return;
+    }
+    /* کاربر از صفحهٔ درگاه با «برگشت» آمده (بدون بازگشت خودکار درگاه): اگر سفارش
+       آخرش هنوز پرداخت نشده، همان را با دکمهٔ پرداخت/بررسی دوباره نشان بده */
+    try {
+      const raw = sessionStorage.getItem(LAST_SALAD_KEY);
+      if (!raw) return;
+      const last = JSON.parse(raw) as { no?: string; t?: string };
+      if (last.no) loadResult(last.no, last.t || "", { onlyUnpaid: true });
+    } catch {
+      /* حافظه در دسترس نیست */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const calc = useMemo(() => saladCalc(items, sauces, size, idx), [items, sauces, size, idx]);
   const cap = idx.size[size].cap;
   const fill = calc.weight / cap;
   const itemCount = Object.keys(items).length;
   const hasBase = useMemo(() => INGS.some((i) => i.cat === "base" && items[i.id]), [items, INGS]);
   const totals = saladOrderTotal(cart, way || "pickup");
+  /* سهم کیف پول و مانده — فقط برای نمایش؛ سرور خودش دوباره حساب می‌کند */
+  const walletPart = walletOn && useWallet ? walletShare(totals.grand, walletBalance) : 0;
+  const due = Math.max(0, totals.grand - walletPart);
+  const walletCoversAll = walletPart > 0 && due === 0;
+  const needsLogin = !session?.user && (walletCoversAll || pay === "online");
   const canAdd = hasBase && itemCount >= 2;
 
   const bowlSvg = useMemo(() => saladBowlSvg(items, sauces, fill, { pop, toss, idx }), [items, sauces, fill, pop, toss, idx]);
@@ -322,52 +398,178 @@ export default function SaladBarPage() {
     setReviewOpen(true);
   }
 
-  /* سفارش هم در دیتابیس ثبت می‌شود (تا در پنل مدیریت دیده شود) و هم به
-     واتس‌اپ می‌رود (کانالی که فروشنده عملاً سفارش را از آن می‌گیرد).
-     اگر ثبت در سرور خطا بدهد، واتس‌اپ باز نمی‌شود و خطا را می‌گوییم —
-     وگرنه مشتری فکر می‌کند سفارش ثبت شده ولی در پنل خبری نیست. */
-  async function sendOrder() {
-    if (!way || sending) return;
-    setSending(true);
-    const draft = {
+  function stateOf(o: PublicSaladOrder): ResultState {
+    if (o.paymentStatus === "paid") return "paid";
+    if (o.paymentMethod === "cod") return "placed";
+    /* «در حال بررسی» فقط وقتی بانک هنوز جواب قطعی نداده؛ انصراف یا رد شدن = «انجام نشد» */
+    if (o.payCheckable && o.lastAttempt === "pending") return "pending";
+    return "failed";
+  }
+
+  async function loadResult(no: string, t: string, opts?: { onlyUnpaid?: boolean }) {
+    try {
+      const res = await fetch(`/api/salad-orders/${encodeURIComponent(no)}?t=${encodeURIComponent(t)}`);
+      const data = (await res.json().catch(() => ({}))) as { order?: PublicSaladOrder; error?: string };
+      if (!res.ok || !data.order) throw new Error(data.error || "وضعیت سفارش خوانده نشد");
+      const state = stateOf(data.order);
+      if (opts?.onlyUnpaid) {
+        if (state !== "pending" && state !== "failed") {
+          sessionStorage.removeItem(LAST_SALAD_KEY);
+          return;
+        }
+        if (data.order.status === "cancelled") return;
+      }
+      setResult({ order: data.order, state });
+    } catch (err) {
+      if (!opts?.onlyUnpaid) toast(err instanceof Error ? err.message : "وضعیت سفارش خوانده نشد");
+    }
+  }
+
+  function waDraft(o?: PublicSaladOrder) {
+    return {
       salads: cart,
-      way,
+      way: way || "pickup",
       slot,
       name: form.name.trim(),
       phone: form.phone.trim(),
       address: form.address.trim(),
       note: form.note.trim(),
+      ...(o
+        ? {
+            orderNo: o.orderNo,
+            payLine:
+              o.paymentStatus === "paid"
+                ? `${saladPayLabel(o.paymentMethod, o.way)} — پرداخت شد${o.payRef ? ` (رهگیری ${o.payRef})` : ""}`
+                : saladPayLabel(o.paymentMethod, o.way),
+          }
+        : {}),
     };
+  }
+
+  /**
+   * ثبت سفارش و پرداخت در یک قدم. برای پرداخت آنلاین سرور همان لحظه تراکنش
+   * درگاه را می‌سازد و مرورگر مستقیم به درگاه می‌رود؛ بعد از پرداخت درگاه به
+   * همین صفحه برمی‌گرداند (?order=…) و نتیجه از سرور خوانده می‌شود.
+   */
+  async function submitOrder(opts?: { afterLogin?: boolean }) {
+    if (!way || sending) return;
+    // درست بعد از ورود، session این closure هنوز قدیمی است؛ سرور خودش کوکی تازه را می‌بیند
+    if (needsLogin && !opts?.afterLogin) {
+      setLoginOpen(true);
+      return;
+    }
+    setSending(true);
+    const draft = waDraft();
     try {
       const res = await fetch("/api/salad-orders", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          ...draft,
-          salads: cart.map((s) => ({
-            name: s.name,
-            size: s.size,
-            items: s.items,
-            sauces: s.sauces,
-            sauceSide: s.sauceSide,
-          })),
+          salads: cart.map((s) => ({ name: s.name, size: s.size, items: s.items, sauces: s.sauces, sauceSide: s.sauceSide })),
+          way,
+          slot,
+          name: draft.name,
+          phone: draft.phone,
+          address: draft.address,
+          note: draft.note,
+          pay: walletCoversAll ? "wallet" : pay,
+          useWallet: walletPart > 0,
         }),
       });
-      const data = await res.json().catch(() => ({}));
-      if (!res.ok) {
-        toast(data?.error || "ثبت سفارش انجام نشد؛ دوباره تلاش کن");
+      const data = (await res.json().catch(() => ({}))) as { order?: PublicSaladOrder; paymentUrl?: string; error?: string };
+
+      if (res.status === 401) {
+        setSending(false);
+        setLoginOpen(true);
+        return;
+      }
+      if (!res.ok && !data.order) {
+        toast(data.error || "ثبت سفارش انجام نشد؛ دوباره تلاش کن");
         setSending(false);
         return;
       }
-      setOrderNo(String(data?.order?.orderNo || ""));
-      window.open(saladWhatsappUrl(draft), "_blank", "noopener");
-      setSent(true);
+
+      const order = data.order!;
+      /* سفارش ثبت شد: سبد خالی می‌شود (پرداخت دوباره از روی همین سفارش است، نه سبد) */
+      try {
+        sessionStorage.setItem(LAST_SALAD_KEY, JSON.stringify({ no: order.orderNo, t: order.viewToken || "" }));
+      } catch {
+        /* حافظه در دسترس نیست */
+      }
+      const waUrl = saladWhatsappUrl(waDraft(order));
+      setCart([]);
       setReviewOpen(false);
+
+      if (!res.ok) {
+        // سفارش هست ولی درگاه باز نشد
+        setResult({ order, state: "failed", message: data.error });
+        setSending(false);
+        return;
+      }
+      if (data.paymentUrl) {
+        window.location.assign(data.paymentUrl);
+        return; // دکمه تا رفتن به درگاه قفل می‌ماند
+      }
+      if (order.paymentMethod === "cod") window.open(waUrl, "_blank", "noopener");
+      setResult({ order, state: stateOf(order) });
+      setSending(false);
     } catch {
       toast("اتصال برقرار نشد؛ دوباره تلاش کن");
-    } finally {
       setSending(false);
     }
+  }
+
+  async function retryPayment(opts?: { afterLogin?: boolean }) {
+    if (!result || resultBusy) return;
+    if (!session?.user && !opts?.afterLogin) {
+      setLoginOpen(true);
+      return;
+    }
+    setResultBusy(true);
+    try {
+      const res = await fetch(`/api/salad-orders/${encodeURIComponent(result.order.orderNo)}/pay`, { method: "POST" });
+      const data = (await res.json().catch(() => ({}))) as { order?: PublicSaladOrder; paymentUrl?: string; error?: string };
+      if (res.status === 401) {
+        setLoginOpen(true);
+        setResultBusy(false);
+        return;
+      }
+      if (!res.ok || !data.order) throw new Error(data.error || "اتصال به درگاه انجام نشد");
+      if (data.paymentUrl) {
+        window.location.assign(data.paymentUrl);
+        return;
+      }
+      setResult({ order: data.order, state: stateOf(data.order) });
+      setResultBusy(false);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "اتصال به درگاه انجام نشد");
+      setResultBusy(false);
+    }
+  }
+
+  async function recheck() {
+    if (!result || resultBusy) return;
+    setResultBusy(true);
+    try {
+      await recheckPayment({ orderNo: result.order.orderNo, t: result.order.viewToken });
+      await loadResult(result.order.orderNo, result.order.viewToken || "");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "بررسی پرداخت انجام نشد");
+    } finally {
+      setResultBusy(false);
+    }
+  }
+
+  function startOver() {
+    setResult(null);
+    setWay(null);
+    setSlot("");
+    try {
+      sessionStorage.removeItem(LAST_SALAD_KEY);
+    } catch {
+      /* حافظه در دسترس نیست */
+    }
+    document.getElementById("sb-items")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   const visibleIngredients = INGS.filter((i) => i.cat === cat);
@@ -810,6 +1012,28 @@ export default function SaladBarPage() {
             ) : null}
           </section>
 
+          {/* پایان مسیر: یک دکمهٔ روشن برای بازبینی و پرداخت، در همهٔ اندازه‌های صفحه
+              (نوار پایین در دسکتاپ پنهان است و تنها راه ثبت سفارش نباید آن باشد) */}
+          {cart.length ? (
+            <section className="sb-block sb-checkout" id="sb-checkout">
+              <div className="sb-checkout-sum">
+                <span>
+                  {faNum.format(cart.length)} سالاد{totals.fee ? " + ارسال" : ""}
+                  {walletPart ? " · کیف پول کسر می‌شود" : ""}
+                </span>
+                <b>{money(totals.grand)}</b>
+              </div>
+              <button type="button" className="btn btn-primary btn-block sb-checkout-btn" onClick={openReview}>
+                <Icon name={onlineOk ? "card" : "check"} className="ico" /> {onlineOk ? "بازبینی و پرداخت" : "بازبینی و ثبت سفارش"}
+              </button>
+              {!way || !slot || !form.name.trim() || !form.phone.trim() ? (
+                <p className="sb-checkout-hint">
+                  <Icon name="info" className="ico" /> {!way ? "اول روش تحویل را انتخاب کن." : !slot ? "زمان تحویل را انتخاب کن." : "نام و شمارهٔ موبایل را بنویس."}
+                </p>
+              ) : null}
+            </section>
+          ) : null}
+
           <p className="sb-foot">
             پرودید — {BRAND.address}
           </p>
@@ -938,6 +1162,20 @@ export default function SaladBarPage() {
                 خالی کردن کاسه
               </button>
             </div>
+            {cart.length ? (
+              <div className="sb-aside-cart">
+                <span>
+                  <b>{faNum.format(cart.length)} سالاد</b> در سفارش · {money(totals.grand)}
+                </span>
+                <button
+                  type="button"
+                  className="btn btn-dark btn-block btn-sm"
+                  onClick={() => document.getElementById(way && slot ? "sb-checkout" : "sb-deliver")?.scrollIntoView({ behavior: "smooth", block: "center" })}
+                >
+                  {way && slot ? "رفتن به پرداخت" : "انتخاب روش تحویل"}
+                </button>
+              </div>
+            ) : null}
           </div>
         </aside>
       </main>
@@ -957,7 +1195,7 @@ export default function SaladBarPage() {
           </div>
           {cart.length ? (
             <button type="button" className="btn btn-primary btn-sm" onClick={openReview}>
-              بازبینی و ثبت
+              {onlineOk ? "بازبینی و پرداخت" : "بازبینی و ثبت"}
             </button>
           ) : (
             <button type="button" className="btn btn-primary btn-sm" disabled={!canAdd} onClick={addToOrder}>
@@ -968,7 +1206,7 @@ export default function SaladBarPage() {
       </div>
 
       {reviewOpen && way && (
-        <AppModal title="بازبینی و ثبت سفارش" icon="bowl" wide onClose={() => setReviewOpen(false)}>
+        <AppModal title={onlineOk ? "بازبینی و پرداخت" : "بازبینی و ثبت سفارش"} icon="bowl" wide onClose={() => { if (!sending) setReviewOpen(false); }}>
           <div className="sb-review">
             {cart.map((s) => (
               <div className="sb-sum" key={s.key}>
@@ -1028,57 +1266,229 @@ export default function SaladBarPage() {
                 </div>
               )}
             </div>
+            <div className="sb-sum">
+              <h4>پرداخت</h4>
+              <div className="sb-pay">
+                {walletOn ? (
+                  <label className={`pay-option sb-pay-wallet${useWallet ? " on" : ""}`}>
+                    <input type="checkbox" checked={useWallet} onChange={(e) => setUseWallet(e.target.checked)} />
+                    <span>
+                      <b>
+                        <Icon name="wallet" /> از کیف پول
+                      </b>
+                      <span>
+                        موجودی {faNum.format(walletBalance)} تومان
+                        {useWallet ? (walletCoversAll ? " — کل مبلغ از کیف پول پرداخت می‌شود" : ` — ${faNum.format(walletPart)} تومان از کیف پول`) : ""}
+                      </span>
+                    </span>
+                  </label>
+                ) : null}
+                {walletCoversAll ? null : (
+                  <>
+                    {onlineOk ? (
+                      <label className="pay-option">
+                        <input type="radio" name="sb-pay" checked={pay === "online"} onChange={() => setPay("online")} />
+                        <span>
+                          <b>
+                            <Icon name="card" /> پرداخت آنلاین
+                          </b>
+                          <span>با کارت بانکی از درگاه امن؛ سفارش همان لحظه قطعی می‌شود.</span>
+                        </span>
+                      </label>
+                    ) : null}
+                    <label className="pay-option">
+                      <input type="radio" name="sb-pay" checked={pay === "cod"} onChange={() => setPay("cod")} />
+                      <span>
+                        <b>
+                          <Icon name={way === "pickup" ? "store" : "truck"} /> {way === "pickup" ? "پرداخت در شعبه" : "پرداخت به پیک"}
+                        </b>
+                        <span>{way === "pickup" ? "موقع تحویل گرفتن سالاد، با کارت یا نقد." : "موقع تحویل، با کارت‌خوان پیک یا نقد."}</span>
+                      </span>
+                    </label>
+                  </>
+                )}
+              </div>
+            </div>
+            <div className="sb-sum sb-sum-total">
+              <div className="sb-sum-line">
+                <span>جمع سالادها</span>
+                <b>{faNum.format(totals.sub)}</b>
+              </div>
+              {totals.fee ? (
+                <div className="sb-sum-line">
+                  <span>هزینهٔ ارسال</span>
+                  <b>{faNum.format(totals.fee)}</b>
+                </div>
+              ) : null}
+              {walletPart ? (
+                <div className="sb-sum-line sb-sum-minus">
+                  <span>از کیف پول</span>
+                  <b>−{faNum.format(walletPart)}</b>
+                </div>
+              ) : null}
+            </div>
             <div className="sb-grand">
-              <span>مبلغ قابل پرداخت</span>
-              <b>{money(totals.grand)}</b>
+              <span>{walletCoversAll ? "باقی‌مانده" : pay === "online" ? "مبلغ پرداخت آنلاین" : "مبلغ قابل پرداخت"}</span>
+              <b>{money(due)}</b>
             </div>
             <p className="sb-note">
-              با زدن دکمهٔ زیر، سفارش در واتس‌اپ برای پرودید فرستاده می‌شود و همان‌جا تأیید می‌گیری. وزن نهایی سالاد پس از
-              چیدن ممکن است چند گرم تفاوت کند.
+              {walletCoversAll
+                ? "مبلغ از کیف پولت کم می‌شود و سفارش همان لحظه ثبت و قطعی می‌شود."
+                : pay === "online"
+                  ? needsLogin
+                    ? "برای پرداخت آنلاین یک بار با شماره موبایل وارد می‌شوی؛ بعد مستقیم به درگاه بانک می‌روی و پس از پرداخت به همین صفحه برمی‌گردی."
+                    : "با زدن دکمه به درگاه امن بانک می‌روی و بعد از پرداخت به همین صفحه برمی‌گردی."
+                  : "سفارش ثبت می‌شود و پیامش در واتس‌اپ برای پرودید هم باز می‌شود."}{" "}
+              وزن نهایی سالاد پس از چیدن ممکن است چند گرم تفاوت کند.
             </p>
           </div>
-          <div className="sb-modal-foot">
-            <button type="button" className="btn btn-light" onClick={() => setReviewOpen(false)}>
+          <div className="sb-modal-foot sb-review-foot">
+            <button type="button" className="btn btn-light" onClick={() => setReviewOpen(false)} disabled={sending}>
               برگشت
             </button>
-            <button type="button" className="btn btn-primary" onClick={sendOrder} disabled={sending}>
-              <Icon name="chat" className="ico" /> {sending ? "در حال ثبت…" : "ثبت سفارش در واتس‌اپ"}
+            <button type="button" className="btn btn-primary" onClick={() => submitOrder()} disabled={sending || !cart.length}>
+              <Icon name={walletCoversAll ? "wallet" : pay === "online" ? "card" : "check"} className="ico" />{" "}
+              {sending
+                ? pay === "online" && !walletCoversAll
+                  ? "در حال انتقال به درگاه…"
+                  : "در حال ثبت…"
+                : walletCoversAll
+                  ? needsLogin
+                    ? "ورود و پرداخت با کیف پول"
+                    : "پرداخت با کیف پول"
+                  : pay === "online"
+                    ? needsLogin
+                      ? `ورود و پرداخت ${money(due)}`
+                      : `پرداخت ${money(due)}`
+                    : "ثبت سفارش"}
             </button>
           </div>
         </AppModal>
       )}
 
-      {sent && (
-        <AppModal title="سفارشت فرستاده شد" icon="check" onClose={() => setSent(false)}>
+      {loginOpen && (
+        <AppModal
+          title="ورود برای پرداخت"
+          subtitle="با شماره موبایل وارد شو؛ بعد از ورود، پرداخت خودکار ادامه پیدا می‌کند"
+          icon="user"
+          onClose={() => setLoginOpen(false)}
+        >
+          <LoginPanel
+            embedded
+            initialPhone={form.phone}
+            onSuccess={() => {
+              setLoginOpen(false);
+              // نشست تازه با کوکی همراه درخواست بعدی می‌رود؛ همان کاری که کاربر خواسته بود ادامه پیدا کند
+              window.setTimeout(() => (result ? retryPayment({ afterLogin: true }) : submitOrder({ afterLogin: true })), 50);
+            }}
+          />
+        </AppModal>
+      )}
+
+      {result && (
+        <AppModal
+          title={
+            result.state === "paid"
+              ? "پرداخت انجام شد"
+              : result.state === "pending"
+                ? "پرداخت در حال بررسی"
+                : result.state === "failed"
+                  ? "پرداخت انجام نشد"
+                  : "سفارشت ثبت شد"
+          }
+          subtitle={`سفارش ${result.order.orderNo}`}
+          icon={result.state === "paid" || result.state === "placed" ? "check" : result.state === "pending" ? "clock" : "close"}
+          onClose={() => setResult(null)}
+        >
           <div className="sb-done">
-            <p>
-              سفارشت ثبت شد{orderNo ? ` و شمارهٔ آن ${orderNo} است` : ""}. صفحهٔ واتس‌اپ هم برای پرودید باز شد؛ اگر پیام
-              ارسال نشد، آن صفحه را چک کن و دکمهٔ ارسال را بزن.
-            </p>
-            <p className="sb-note">شمارهٔ فروشگاه: {BRAND.phone}</p>
+            <div className={`sb-result sb-result-${result.state}`}>
+              <span className="sb-result-no" dir="ltr">
+                {result.order.orderNo}
+              </span>
+              <span className="sb-result-label">شمارهٔ سفارش — {result.order.way === "pickup" ? "موقع تحویل همین را بگو" : "برای پیگیری"}</span>
+            </div>
+
+            <div className="sb-sum">
+              <div className="sb-sum-line">
+                <span>{result.order.salads.length > 1 ? `${faNum.format(result.order.salads.length)} سالاد` : "سالاد"}</span>
+                <b>{result.order.salads.map((x) => x.name).join("، ")}</b>
+              </div>
+              <div className="sb-sum-line">
+                <span>تحویل</span>
+                <b>
+                  {result.order.way === "pickup" ? "حضوری در شعبه" : "ارسال"} · {result.order.slotLabel}
+                </b>
+              </div>
+              <div className="sb-sum-line">
+                <span>روش پرداخت</span>
+                <b>{saladPayLabel(result.order.paymentMethod, result.order.way)}</b>
+              </div>
+              {result.order.walletUsed ? (
+                <div className="sb-sum-line">
+                  <span>از کیف پول</span>
+                  <b>{faNum.format(result.order.walletUsed)}</b>
+                </div>
+              ) : null}
+              <div className="sb-sum-line strong">
+                <span>{result.state === "paid" ? "پرداخت‌شده" : result.state === "placed" ? "موقع تحویل می‌پردازی" : "مبلغ"}</span>
+                <b>{money(result.state === "paid" ? result.order.total : result.order.due || result.order.total)}</b>
+              </div>
+              {result.order.payRef ? (
+                <div className="sb-sum-line">
+                  <span>کد رهگیری بانک</span>
+                  <b dir="ltr">{result.order.payRef}</b>
+                </div>
+              ) : null}
+            </div>
+
+            {result.state === "paid" ? (
+              <p className="sb-note">
+                سفارشت قطعی شد و آشپزخانه شروع می‌کند. {result.order.way === "pickup" ? "وقتی آماده شد پیامک می‌گیری." : "موقع ارسال پیامک می‌گیری."}
+                {result.order.paySandbox ? " (پرداخت آزمایشی بود؛ پولی جابه‌جا نشد.)" : ""}
+              </p>
+            ) : result.state === "pending" ? (
+              <p className="sb-note">
+                بانک هنوز نتیجهٔ پرداخت را تایید نکرده. اگر از حسابت پول کم شده نگران نباش؛ چند لحظه بعد «بررسی دوباره» را بزن. اگر
+                پرداخت انجام نشده باشد، مبلغ ظرف ۷۲ ساعت به حسابت برمی‌گردد.
+              </p>
+            ) : result.state === "failed" ? (
+              <p className="sb-note">
+                {result.message ? `${result.message}. ` : "پرداخت لغو شد یا بانک آن را تایید نکرد. "}
+                سفارشت ذخیره است؛ می‌توانی همین حالا دوباره پرداخت کنی.
+              </p>
+            ) : (
+              <p className="sb-note">
+                صفحهٔ واتس‌اپ هم برای پرودید باز شد؛ اگر پیام ارسال نشد، دکمهٔ ارسال را آن‌جا بزن. شمارهٔ فروشگاه: {BRAND.phone}
+              </p>
+            )}
+
             <div className="sb-modal-foot">
-              <button
-                type="button"
-                className="btn btn-light"
-                onClick={() => {
-                  setSent(false);
-                }}
-              >
-                بستن
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={() => {
-                  setCart([]);
-                  setWay(null);
-                  setSlot("");
-                  setSent(false);
-                  toast("سفارش پاک شد — می‌توانی سالاد تازه بسازی");
-                }}
-              >
-                شروع سفارش تازه
-              </button>
+              {result.state === "pending" ? (
+                <button type="button" className="btn btn-primary" onClick={recheck} disabled={resultBusy}>
+                  <Icon name="refresh" className="ico" /> {resultBusy ? "در حال بررسی…" : "بررسی دوباره"}
+                </button>
+              ) : result.state === "failed" ? (
+                <button type="button" className="btn btn-primary" onClick={() => retryPayment()} disabled={resultBusy}>
+                  <Icon name="card" className="ico" /> {resultBusy ? "در حال انتقال به درگاه…" : `پرداخت دوباره ${money(result.order.due || result.order.total)}`}
+                </button>
+              ) : (
+                <button type="button" className="btn btn-primary" onClick={startOver}>
+                  ساختن سالاد تازه
+                </button>
+              )}
+              {result.state === "paid" ? (
+                <a className="btn btn-light" href={saladWhatsappUrl(waDraft(result.order))} target="_blank" rel="noopener">
+                  <Icon name="chat" className="ico" /> پیام به فروشگاه
+                </a>
+              ) : result.state === "failed" || result.state === "pending" ? (
+                <a className="btn btn-light" href={`tel:${BRAND.phone}`}>
+                  <Icon name="phone" className="ico" /> تماس با فروشگاه
+                </a>
+              ) : (
+                <button type="button" className="btn btn-light" onClick={() => setResult(null)}>
+                  بستن
+                </button>
+              )}
             </div>
           </div>
         </AppModal>

@@ -107,6 +107,8 @@ export interface PublicOrder {
   payCheckable?: boolean;
   /** با درگاه آزمایشی (سندباکس) پرداخت شده — پول واقعی نیست */
   paySandbox?: boolean;
+  /** فقط برای سفارش سالاد بار؛ بازگشت از درگاه بر اساس این به صفحهٔ سالاد بار برمی‌گردد */
+  kind?: "salad";
   createdAt: string;
   viewToken?: string;
 }

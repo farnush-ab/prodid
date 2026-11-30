@@ -20,12 +20,22 @@ import { saladById, sauceById } from "./salad";
 import { saladImageSrc } from "./salad-image";
 
 /* ---------- شناسهٔ یکتا برای هر SVG ----------
-   چند SVG روی یک صفحه نباید شناسهٔ یکسان تعریف کنند؛ مرورگر اولی را
+   چند SVG روی یک صفحه نباید شناسهٔ یکسانِ «متفاوت» تعریف کنند؛ مرورگر اولی را
    برمی‌دارد و اگر آن اولی داخل المانی با display:none باشد بقیه رنگ و
-   فیلترشان را از دست می‌دهند. */
-let UID = 0;
+   فیلترشان را از دست می‌دهند.
+
+   شناسه از هش محتوای خود SVG ساخته می‌شود (نه شمارنده): سرور و مرورگر برای
+   یک نقاشی دقیقا همان شناسه را می‌سازند (بدون خطای hydration)، و دو SVG فقط
+   وقتی شناسهٔ یکسان دارند که محتوایشان یکی باشد — که آن‌وقت تعریف‌ها هم
+   یکی است و قرض گرفتنشان از هم بی‌ضرر است. */
+const NS_TOKEN = "\u0001ns\u0001";
 function nsid() {
-  return "s" + ++UID;
+  return NS_TOKEN;
+}
+function withIds(svg: string): string {
+  if (!svg.includes(NS_TOKEN)) return svg;
+  const id = "s" + hash(svg).toString(36);
+  return svg.split(NS_TOKEN).join(id);
 }
 
 /* ---------- تصادفِ تکرارپذیر ---------- */
@@ -468,7 +478,7 @@ export function saladBowlSvg(
   const pct = Math.max(0, Math.min(fill || 0, 1));
   const ringCol = fill > 1 ? "#d99a2b" : "#5f9f4a";
 
-  return (
+  return withIds(
     '<svg viewBox="0 0 240 240" role="img" aria-label="نمای کاسهٔ سالاد">' +
     "<defs>" +
     (simple ? "" : filtDefs(ns)) +
@@ -511,7 +521,7 @@ export function saladPieceSvg(ing: SaladIngredient): string {
       g += `<g transform="translate(${p[0]} ${p[1]}) rotate(${Math.floor(rnd() * 360)}) scale(${(base * p[2]).toFixed(2)})">${shape(ing, k.r * 0.5, rnd, false, ns)}</g>`;
     });
   }
-  return `<svg viewBox="0 0 48 48" aria-hidden="true"><defs>${defsFor([ing], ns)}</defs>${g}</svg>`;
+  return withIds(`<svg viewBox="0 0 48 48" aria-hidden="true"><defs>${defsFor([ing], ns)}</defs>${g}</svg>`);
 }
 
 /** آیکن کاشی هر ماده — تودهٔ کوچکی از همان قطعه‌ها با سایهٔ تماس */
@@ -534,7 +544,7 @@ export function saladIconSvg(ing: SaladIngredient): string {
     const sc = (base * p[2]).toFixed(2);
     g += `<g transform="translate(${p[0]} ${p[1]}) rotate(${Math.floor(rnd() * 360)}) scale(${sc})">${shape(ing, k.r * 0.5, rnd, false, ns)}</g>`;
   }
-  return (
+  return withIds(
     '<svg viewBox="0 0 48 48" aria-hidden="true">' +
     "<defs>" +
     defsFor([ing], ns) +
