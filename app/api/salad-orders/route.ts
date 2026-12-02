@@ -1,7 +1,12 @@
 import { NextResponse } from "next/server";
 import { getAuthSession } from "@/lib/session";
 import { OrderError } from "@/lib/order-server";
-import { SaladPaymentStartError, placeSaladOrder, type CreateSaladOrderInput } from "@/lib/salad-order-server";
+import {
+  SaladPaymentStartError,
+  listSaladOrdersForUser,
+  placeSaladOrder,
+  type CreateSaladOrderInput,
+} from "@/lib/salad-order-server";
 import { AqayepardakhtError } from "@/lib/aqayepardakht";
 
 export const runtime = "nodejs";
@@ -12,6 +17,21 @@ function appUrlFrom(req: Request) {
   const host = req.headers.get("x-forwarded-host") || req.headers.get("host");
   const proto = req.headers.get("x-forwarded-proto") || "http";
   return host ? `${proto}://${host}` : "http://localhost:3000";
+}
+
+/** سفارش‌های پروفیت مشتری واردشده (برای «سفارش‌های من») → { orders } */
+export async function GET() {
+  const session = await getAuthSession();
+  if (!session?.user?.id || !session.user.phone) {
+    return NextResponse.json({ error: "وارد حساب نشده‌اید" }, { status: 401 });
+  }
+  try {
+    const orders = await listSaladOrdersForUser({ id: session.user.id, phone: session.user.phone });
+    return NextResponse.json({ orders });
+  } catch (err) {
+    console.error(err);
+    return NextResponse.json({ error: "خواندن سفارش‌ها انجام نشد" }, { status: 500 });
+  }
 }
 
 /**

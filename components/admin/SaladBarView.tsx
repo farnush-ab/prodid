@@ -3,9 +3,10 @@
 import { useMemo, useState } from "react";
 import { Icon } from "@/lib/icons";
 import { faNum } from "@/lib/format";
-import { ORDER_STATUS_LABEL, type OrderStatus } from "@/lib/order";
+import type { OrderStatus } from "@/lib/order";
 import {
   SALAD_WAY_LABEL,
+  saladStatusLabel,
   saladIngredientTotals,
   saladSauceTotals,
   type PublicSaladOrder,
@@ -248,7 +249,7 @@ export function SaladBarView({
               <div>
                 <span>ثبت</span>
                 <b>{timeLabel(open.createdAt)}</b>
-                {ORDER_STATUS_LABEL[open.status]}
+                {saladStatusLabel(open.status, open.way)}
               </div>
             </div>
 
@@ -310,6 +311,7 @@ export function SaladBarView({
                 پرداخت: {saladPayLabel(open.paymentMethod, open.way)}
                 {open.walletUsed ? ` — ${faNum.format(open.walletUsed)} تومان از کیف پول` : ""}
                 {open.payRef ? ` — رهگیری ${open.payRef}` : ""}
+                {open.cashback ? ` — ${faNum.format(open.cashback)} تومان هدیه به کیف پول` : ""}
                 {open.paySandbox ? " (آزمایشی)" : ""}
               </span>
               <PayStatusPill status={open.paymentStatus} />

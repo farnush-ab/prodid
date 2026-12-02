@@ -23,6 +23,7 @@ import { onPageRestore, recheckPayment, requestZarinpalCheckout } from "@/lib/za
 import { orderPayable } from "@/lib/coupon";
 import { WalletPanel } from "@/components/WalletPanel";
 import type { WalletSummary } from "@/lib/wallet";
+import { SALAD_WAY_LABEL, saladPayLabel, saladStatusLabel, type PublicSaladOrder } from "@/lib/salad-order";
 
 type TabId = "overview" | "profile" | "orders" | "wallet" | "settings";
 
@@ -34,7 +35,10 @@ const TABS: { id: TabId; label: string; icon: string }[] = [
   { id: "settings", label: "تنظیمات", icon: "shield" },
 ];
 
-function orderDate(o: PublicOrder) {
+/* سفارش فروشگاه و سفارش پروفیت در یک فهرست، به ترتیب زمان */
+type OrderRow = { kind: "shop"; o: PublicOrder } | { kind: "salad"; o: PublicSaladOrder };
+
+function orderDate(o: { createdAt: string }) {
   return new Date(o.createdAt).toLocaleDateString("fa-IR", { year: "numeric", month: "long", day: "numeric" });
 }
 
@@ -48,6 +52,7 @@ export default function AccountPage() {
   const [address, setAddress] = useState("");
   const [birthDate, setBirthDate] = useState("");
   const [orders, setOrders] = useState<PublicOrder[]>([]);
+  const [saladOrders, setSaladOrders] = useState<PublicSaladOrder[]>([]);
   const [assistantOn, setAssistantOn] = useState(true);
   const [loaded, setLoaded] = useState(false);
   const [payingNo, setPayingNo] = useState<string | null>(null);
@@ -78,7 +83,16 @@ export default function AccountPage() {
     let cancelled = false;
     (async () => {
       try {
-        const [meRes, orderRes, walletRes] = await Promise.all([fetch("/api/me"), fetch("/api/orders"), fetch("/api/wallet")]);
+        const [meRes, orderRes, walletRes, saladRes] = await Promise.all([
+          fetch("/api/me"),
+          fetch("/api/orders"),
+          fetch("/api/wallet"),
+          fetch("/api/salad-orders"),
+        ]);
+        if (saladRes.ok) {
+          const data = await saladRes.json();
+          if (!cancelled) setSaladOrders(data.orders || []);
+        }
         if (walletRes.ok) {
           const data = await walletRes.json();
           if (!cancelled) setWallet(data.wallet || null);
@@ -117,13 +131,24 @@ export default function AccountPage() {
     };
   }, [session?.user.phone, session?.user.name]);
 
+  const rows = useMemo<OrderRow[]>(
+    () =>
+      [
+        ...orders.map((o) => ({ kind: "shop" as const, o })),
+        ...saladOrders.map((o) => ({ kind: "salad" as const, o })),
+      ].sort((a, b) => Date.parse(b.o.createdAt) - Date.parse(a.o.createdAt)),
+    [orders, saladOrders]
+  );
+
   const stats = useMemo(
     () => ({
-      count: orders.length,
-      total: orders.filter((o) => o.status !== "cancelled").reduce((s, o) => s + orderPayable(o), 0),
-      last: orders.length ? orderDate(orders[0]) : "—",
+      count: rows.length,
+      total: rows
+        .filter((r) => r.o.status !== "cancelled")
+        .reduce((s, r) => s + (r.kind === "shop" ? orderPayable(r.o) : r.o.total), 0),
+      last: rows.length ? orderDate(rows[0].o) : "—",
     }),
-    [orders]
+    [rows]
   );
 
   async function saveProfile(e: React.FormEvent) {
@@ -194,6 +219,65 @@ export default function AccountPage() {
       setPayingNo(null);
     }
   }
+
+  async function paySaladOrder(orderNo: string) {
+    if (payingNo) return;
+    setPayingNo(orderNo);
+    try {
+      const res = await fetch(`/api/salad-orders/${encodeURIComponent(orderNo)}/pay`, { method: "POST" });
+      const data = (await res.json().catch(() => ({}))) as { order?: PublicSaladOrder; paymentUrl?: string; error?: string };
+      if (!res.ok) throw new Error(data.error || "اتصال به درگاه انجام نشد");
+      if (data.paymentUrl) {
+        window.location.href = data.paymentUrl;
+        return;
+      }
+      if (data.order) setSaladOrders((prev) => prev.map((o) => (o.orderNo === orderNo ? data.order! : o)));
+      toast("پرداخت این سفارش تایید شد");
+      setPayingNo(null);
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "اتصال به درگاه انجام نشد");
+      setPayingNo(null);
+    }
+  }
+
+  async function checkSaladPayment(orderNo: string) {
+    if (payingNo) return;
+    setPayingNo(orderNo);
+    try {
+      const r = await recheckPayment({ orderNo });
+      // پاسخ بررسی به شکل سفارش فروشگاه است؛ نسخهٔ سالادی را دوباره می‌خوانیم
+      const res = await fetch(`/api/salad-orders/${encodeURIComponent(orderNo)}`);
+      const data = (await res.json().catch(() => ({}))) as { order?: PublicSaladOrder };
+      if (res.ok && data.order) setSaladOrders((prev) => prev.map((o) => (o.orderNo === orderNo ? data.order! : o)));
+      toast(r.paid ? "پرداخت تایید شد" : r.pending ? "درگاه هنوز پاسخ نداده؛ کمی بعد دوباره بررسی کنید" : "درگاه این پرداخت را تایید نکرد");
+    } catch (err) {
+      toast(err instanceof Error ? err.message : "بررسی پرداخت انجام نشد");
+    } finally {
+      setPayingNo(null);
+    }
+  }
+
+  const renderRow = (r: OrderRow) =>
+    r.kind === "shop" ? (
+      <OrderCard
+        key={r.o.id}
+        order={r.o}
+        onCancel={cancelOrder}
+        onPay={payOrder}
+        onCheck={checkOrderPayment}
+        paying={payingNo === r.o.orderNo}
+        locked={Boolean(payingNo)}
+      />
+    ) : (
+      <SaladOrderCard
+        key={r.o.id}
+        order={r.o}
+        onPay={paySaladOrder}
+        onCheck={checkSaladPayment}
+        paying={payingNo === r.o.orderNo}
+        locked={Boolean(payingNo)}
+      />
+    );
 
   async function checkOrderPayment(orderNo: string) {
     if (payingNo) return;
@@ -342,28 +426,14 @@ export default function AccountPage() {
 
                 <div className="acc-panel-head">
                   <h2>سفارش‌های اخیر</h2>
-                  {orders.length > 0 && (
+                  {rows.length > 0 && (
                     <button type="button" className="section-link" onClick={() => setActiveTab("orders")}>
                       مشاهده همه <Icon name="arrow" />
                     </button>
                   )}
                 </div>
 
-                {loaded && !orders.length ? (
-                  <EmptyOrders />
-                ) : (
-                  orders.slice(0, 2).map((o) => (
-                    <OrderCard
-                      key={o.id}
-                      order={o}
-                      onCancel={cancelOrder}
-                      onPay={payOrder}
-                      onCheck={checkOrderPayment}
-                      paying={payingNo === o.orderNo}
-                      locked={Boolean(payingNo)}
-                    />
-                  ))
-                )}
+                {loaded && !rows.length ? <EmptyOrders /> : rows.slice(0, 2).map(renderRow)}
               </div>
             )}
 
@@ -412,23 +482,9 @@ export default function AccountPage() {
               <div>
                 <div className="acc-panel-head">
                   <h2>سفارش‌های من</h2>
-                  <p>{loaded ? `${faNum.format(orders.length)} سفارش ثبت‌شده` : ""}</p>
+                  <p>{loaded ? `${faNum.format(rows.length)} سفارش ثبت‌شده` : ""}</p>
                 </div>
-                {loaded && !orders.length ? (
-                  <EmptyOrders />
-                ) : (
-                  orders.map((o) => (
-                    <OrderCard
-                      key={o.id}
-                      order={o}
-                      onCancel={cancelOrder}
-                      onPay={payOrder}
-                      onCheck={checkOrderPayment}
-                      paying={payingNo === o.orderNo}
-                      locked={Boolean(payingNo)}
-                    />
-                  ))
-                )}
+                {loaded && !rows.length ? <EmptyOrders /> : rows.map(renderRow)}
               </div>
             )}
 
@@ -571,6 +627,75 @@ function OrderCard({
           </button>
         ) : null}
       </div>
+    </div>
+  );
+}
+
+function SaladOrderCard({
+  order: o,
+  onPay,
+  onCheck,
+  paying,
+  locked,
+}: {
+  order: PublicSaladOrder;
+  onPay: (no: string) => void;
+  onCheck: (no: string) => void;
+  paying?: boolean;
+  locked?: boolean;
+}) {
+  return (
+    <div className="order-card order-card-salad">
+      <div className="o-head">
+        <span className="o-total">{fmtPrice(o.total)} تومان</span>
+        <span className={`o-badge o-status-${o.status}`}>{saladStatusLabel(o.status, o.way)}</span>
+      </div>
+      <div className="o-date">
+        <span className="o-kind">
+          <Icon name="bowl" /> پروفیت
+        </span>{" "}
+        <b className="o-no" dir="ltr">
+          {o.orderNo}
+        </b>
+        {" · "}
+        {orderDate(o)} — {SALAD_WAY_LABEL[o.way]}
+        {o.slotLabel ? `، ${o.slotLabel}` : ""}
+      </div>
+      <div className="order-items-list">
+        {o.salads.map((s, i) => (
+          <span key={i}>
+            {s.name || `سالاد ${faNum.format(i + 1)}`} — {s.sizeName}
+          </span>
+        ))}
+      </div>
+      <div className="muted" style={{ fontSize: ".75rem" }}>
+        پرداخت: {saladPayLabel(o.paymentMethod, o.way)} — {PAY_STATUS_LABEL[o.paymentStatus]}
+        {o.walletUsed ? ` — از کیف پول ${fmtPrice(o.walletUsed)} تومان` : ""}
+        {o.cashback ? ` — هدیه به کیف پول ${fmtPrice(o.cashback)} تومان` : ""}
+        {o.status === "cancelled" && (o.walletUsed || o.refundedToWallet) ? " — مبلغ به کیف پول برگشت" : ""}
+        {o.paymentStatus === "paid" && o.payRef ? (
+          <>
+            {" — کد رهگیری پرداخت: "}
+            <b dir="ltr">{o.payRef}</b>
+          </>
+        ) : null}
+      </div>
+      {o.paymentMethod === "online" && o.paymentStatus !== "paid" && o.status !== "cancelled" ? (
+        <div className="order-actions">
+          {/* مثل سفارش فروشگاه: درگاهی که نیمه‌کاره بسته شده جلوی پرداخت دوباره را نمی‌گیرد؛
+              پرداخت تکراری را سرور خودش به کیف پول برمی‌گرداند */}
+          {o.due > 0 ? (
+            <button type="button" className="btn btn-sm btn-primary" disabled={paying || locked} onClick={() => onPay(o.orderNo)}>
+              <Icon name="card" /> {paying ? "لطفا صبر کنید…" : `پرداخت ${fmtPrice(o.due)} تومان`}
+            </button>
+          ) : null}
+          {o.payCheckable ? (
+            <button type="button" className="btn btn-sm btn-light" disabled={paying || locked} onClick={() => onCheck(o.orderNo)}>
+              <Icon name="check" /> بررسی پرداخت
+            </button>
+          ) : null}
+        </div>
+      ) : null}
     </div>
   );
 }

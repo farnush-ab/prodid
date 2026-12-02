@@ -4,7 +4,7 @@
    سفارش، گردش وضعیت، پیامک و ابزارهای پنل مدیریت دوباره نوشته نشوند.
    --------------------------------------------------------- */
 
-import type { OrderStatus, PayStatus } from "@/lib/order";
+import { ORDER_STATUS_LABEL, type OrderStatus, type PayStatus } from "@/lib/order";
 import type { SaladWay } from "@/lib/salad";
 
 /** یک مادهٔ داخل سالاد، با نامی که همان لحظهٔ سفارش ثبت شده است؛
@@ -58,6 +58,10 @@ export interface PublicSaladOrder {
   due: number;
   /** کد رهگیری بانک برای پرداخت آنلاین */
   payRef: string;
+  /** اعتبار هدیه‌ای که بعد از تحویل به کیف پول مشتری رفته */
+  cashback: number;
+  /** مبلغی که بعد از لغو به کیف پول برگشته */
+  refundedToWallet: number;
   /** تراکنش آزمایشی درگاه (پول واقعی جابه‌جا نشده) */
   paySandbox?: boolean;
   /** پرداخت آنلاین به درگاه رفته ولی هنوز تایید نشده؛ می‌شود وضعیتش را از درگاه پرسید */
@@ -76,6 +80,13 @@ export function saladPayLabel(m: SaladPayMethod, way: SaladWay): string {
   if (m === "online") return "پرداخت آنلاین";
   if (m === "wallet") return "کیف پول";
   return way === "pickup" ? "پرداخت در شعبه" : "پرداخت به پیک";
+}
+
+/** برچسب وضعیت سفارش سالاد؛ «در حال ارسال» برای تحویل حضوری یعنی «آمادهٔ تحویل» */
+export function saladStatusLabel(status: OrderStatus, way: SaladWay): string {
+  if (way === "pickup" && status === "delivering") return "آمادهٔ تحویل در شعبه";
+  if (way === "pickup" && status === "delivered") return "تحویل گرفته شد";
+  return ORDER_STATUS_LABEL[status];
 }
 
 export const SALAD_WAY_LABEL: Record<SaladWay, string> = {

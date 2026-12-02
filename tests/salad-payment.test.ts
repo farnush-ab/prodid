@@ -309,4 +309,54 @@ describe("پرداخت حضوری و کیف پول", () => {
     await assert.rejects(() => so.adminPatchSaladOrder(r.order.orderNo, { action: "refundToWallet" }, "09130000000"), /قبلا/);
     assert.equal(await ws.getBalance(user.id), 50000 + due);
   });
+  test("تحویل شد: پرداخت حضوری خودکار پرداخت‌شده، اعتبار هدیه یک بار، و پیش از آن هدیه‌ای نیست", async () => {
+    const catalog = await import("../lib/catalog-server");
+    // از همان مسیری که پنل مدیریت ذخیره می‌کند (و ذخیره شدنش را هم می‌سنجد)
+    await catalog.patchStoreSettings({ wallet: { cashbackPercent: 10, cashbackMax: 0 } as never });
+    catalog.invalidateStoreCache();
+    assert.equal((await catalog.getStoreSettings()).wallet.cashbackPercent, 10, "wallet settings persist");
+    try {
+      const phone = nextPhone();
+      const r = await so.placeSaladOrder(input(phone, { pay: "cod" }), null, APP);
+      const no = r.order.orderNo;
+      let o = r.order;
+      for (const expected of ["confirmed", "preparing", "delivering"]) {
+        o = await so.adminPatchSaladOrder(no, { action: "advance" }, "09130000000");
+        assert.equal(o.status, expected);
+        assert.equal(o.paymentStatus, "unpaid", "not paid before delivery");
+        assert.equal(o.cashback, 0, "no cashback before delivery");
+      }
+      o = await so.adminPatchSaladOrder(no, { action: "advance" }, "09130000000");
+      assert.equal(o.status, "delivered");
+      assert.equal(o.paymentStatus, "paid", "cash at pickup counts as paid once delivered");
+      const expected = Math.floor((expectedTotal("pickup") * 10) / 100);
+      assert.equal(o.cashback, expected);
+      const user = await ws.ensureUserByPhone(phone);
+      assert.equal(await ws.getBalance(String(user._id)), expected);
+      await assert.rejects(() => so.adminPatchSaladOrder(no, { action: "advance" }, "09130000000"));
+      assert.equal(await TxnModel.countDocuments({ orderNo: no, type: "cashback" }), 1, "cashback granted once");
+    } finally {
+      await catalog.patchStoreSettings({ wallet: { cashbackPercent: 0 } as never });
+    }
+  });
+
+  test("تحویل سفارش آنلاینِ پرداخت‌نشده آن را پرداخت‌شده نمی‌کند", async () => {
+    const user = await makeUser();
+    const r = await so.placeSaladOrder(input(user.phone), user, APP);
+    const o = await so.adminPatchSaladOrder(r.order.orderNo, { status: "delivered" }, "09130000000");
+    assert.equal(o.status, "delivered");
+    assert.notEqual(o.paymentStatus, "paid");
+  });
+
+  test("«سفارش‌های من»: فقط سفارش‌های پروفیت همان مشتری، تازه‌ترین اول", async () => {
+    const user = await makeUser();
+    const other = await makeUser();
+    const a = await so.placeSaladOrder(input(user.phone, { pay: "cod" }), user, APP);
+    const b = await so.placeSaladOrder(input(user.phone, { pay: "cod" }), null, APP); // مهمان با همان شماره
+    await so.placeSaladOrder(input(other.phone, { pay: "cod" }), other, APP);
+    const mine = await so.listSaladOrdersForUser(user);
+    assert.deepEqual(mine.map((o) => o.orderNo), [b.order.orderNo, a.order.orderNo]);
+    assert.ok(mine.every((o) => o.customer.phone === user.phone));
+    assert.ok(mine.every((o) => o.viewToken === undefined), "no view tokens in the list");
+  });
 });

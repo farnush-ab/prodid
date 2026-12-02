@@ -15,6 +15,10 @@ const SettingsSchema = new Schema<SettingsDoc>(
     otp: { type: Schema.Types.Mixed, required: true },
     features: { type: Schema.Types.Mixed, required: true },
     payments: { type: Schema.Types.Mixed, required: true },
+    /* بدون این دو، strict mode مانگوس تنظیمات کیف پول و تحلیل مشتری را
+       بی‌صدا دور می‌ریخت و همیشه پیش‌فرض برمی‌گشت */
+    wallet: { type: Schema.Types.Mixed },
+    insights: { type: Schema.Types.Mixed },
     blockedPhones: { type: [String], default: [] },
   },
   { timestamps: true }

@@ -867,7 +867,7 @@ export async function settleWalletAfterTotalChange(doc: OrderDoc & { save: () =>
 
 /** اعتبار هدیهٔ درصدی بعد از تحویل — یک بار برای هر سفارش */
 export async function grantCashback(doc: OrderDoc & { save: () => Promise<unknown> }) {
-  if (doc.status !== "delivered" || doc.cashback > 0 || doc.kind === "salad") return 0;
+  if (doc.status !== "delivered" || doc.cashback > 0) return 0;
   const settings = await getStoreSettings();
   const w = settings.wallet;
   if (!w.enabled || w.cashbackPercent <= 0) return 0;
