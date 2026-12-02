@@ -45,7 +45,7 @@ export default function HomePage() {
           <div className="hero-copy">
             <span className="hero-kicker">فروشگاه تخصصی پروتئین در کاشان</span>
             <h1>
-              پروتئینِ <span className="accent">هر خانه</span>
+              پروتئین سالمِ <span className="accent">هر خانه</span>
             </h1>
             <div className="hero-rule"></div>
             <p>

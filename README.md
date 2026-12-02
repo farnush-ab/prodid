@@ -1,6 +1,6 @@
 # پرودید (Prodid) — Persian/RTL protein & food storefront
 
-**For the shop owner:** this is the website of پرودید (پروتئین هر خانه), the protein shop in Kashan.
+**For the shop owner:** this is the website of پرودید (پروتئین سالم هر خانه), the protein shop in Kashan.
 Day-to-day changes — products, prices, categories, photos, coupons, orders, delivery slots, SMS
 patterns — are all made from the admin panel at `/admin`, not in the code. See
 [«ویرایش روزمره» below](#ویرایش-روزمره-برای-مالک-فروشگاه).
