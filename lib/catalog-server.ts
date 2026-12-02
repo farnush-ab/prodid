@@ -64,10 +64,17 @@ function omitUndef<T extends object>(obj?: T | null): Partial<T> {
   return Object.fromEntries(Object.entries(obj).filter(([, v]) => v !== undefined)) as Partial<T>;
 }
 
+/* شعار پیش‌فرض قدیمی که با اولین ذخیرهٔ تنظیمات در دیتابیس نشسته؛ شعار جدید جایش
+   می‌نشیند. شعاری که مدیر خودش نوشته دست نمی‌خورد. */
+const LEGACY_SLOGAN = "پروتئین هر خانه";
+function withCurrentSlogan<B extends { slogan: string }>(brand: B): B {
+  return String(brand.slogan || "").trim() === LEGACY_SLOGAN ? { ...brand, slogan: DEFAULT_SETTINGS.brand.slogan } : brand;
+}
+
 function mergeSettings(raw: Partial<StoreSettings> | null | undefined): StoreSettings {
   const src = raw || {};
   return {
-    brand: { ...DEFAULT_SETTINGS.brand, ...(src.brand || {}) },
+    brand: withCurrentSlogan({ ...DEFAULT_SETTINGS.brand, ...(src.brand || {}) }),
     delivery: {
       days: src.delivery?.days?.length ? src.delivery.days : DEFAULT_SETTINGS.delivery.days,
       slots: src.delivery?.slots?.length ? src.delivery.slots : DEFAULT_SETTINGS.delivery.slots,
