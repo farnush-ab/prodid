@@ -18,7 +18,7 @@ function currentPageId(pathname: string | null) {
 const ITEMS = [
   { id: "index", label: "خانه", ico: "home" },
   { id: "shop", label: "فروشگاه", ico: "store" },
-  { id: "salad-bar", label: "سالاد بار", ico: "bowl" },
+  { id: "salad-bar", label: "پروفیت", ico: "bowl" },
   { id: "cart", label: "سبد خرید", ico: "cart", badge: true },
   { id: "account", label: "حساب", ico: "user" },
 ] as const;

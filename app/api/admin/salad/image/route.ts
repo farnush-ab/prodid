@@ -5,7 +5,7 @@ import { saveProductImageFile } from "@/lib/product-image-server";
 export const runtime = "nodejs";
 
 /* عکس مواد و سالادهای آماده در همان مخزن عکس محصول ذخیره می‌شود؛
-   فقط دسترسی لازم فرق می‌کند (مدیر سالاد بار). */
+   فقط دسترسی لازم فرق می‌کند (مدیر پروفیت). */
 export async function POST(req: Request) {
   try {
     const user = await requireStaff();

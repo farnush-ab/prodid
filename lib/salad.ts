@@ -1,5 +1,5 @@
 /* ---------------------------------------------------------
-   پرودید — سالاد بار
+   پرودید — پروفیت
    داده و محاسبات سالادِ سفارشی. قیمت‌ها به تومان است و مقدار هر
    ماده بر حسب «واحد» ذخیره می‌شود (هر واحد = unit گرم، یا برای
    اقلام عددی مثل تخم‌مرغ، یک عدد).
@@ -204,7 +204,7 @@ export interface SaladCat {
   name: string;
 }
 
-/** همه‌ی داده‌ی سالاد بار در یک بسته — یا داده‌ی اولیه، یا آنچه از
+/** همه‌ی داده‌ی پروفیت در یک بسته — یا داده‌ی اولیه، یا آنچه از
     دیتابیس آمده. توابع زیر این را می‌گیرند تا جایی به داده‌ی ثابت
     گره نخورد. */
 export interface SaladCatalog {
@@ -357,7 +357,7 @@ export function saladOrderTotal(salads: BuiltSalad[], way: SaladWay) {
 export function saladWhatsappText(d: SaladOrderDraft): string {
   const t = saladOrderTotal(d.salads, d.way);
   const lines: string[] = [];
-  lines.push("سفارش سالاد بار پرودید");
+  lines.push("سفارش پروفیت پرودید");
   if (d.orderNo) lines.push(`شماره سفارش: ${d.orderNo}`);
   lines.push("");
   d.salads.forEach((s, i) => {

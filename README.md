@@ -103,7 +103,7 @@ This trips people up, including the current `CLAUDE.md`:
   database. Real catalog edits happen in `/admin`.
 - **`lib/salad.ts` works the same way** for the salad bar: it seeds `SaladCategory`,
   `SaladIngredient`, `SaladSauce` and `SaladPreset` (see `lib/salad-catalog-server.ts`), and after
-  that the admin's «مواد سالاد بار» tab owns the data. The functions in `lib/salad.ts` take an
+  that the admin's «مواد پروفیت» tab owns the data. The functions in `lib/salad.ts` take an
   optional `SaladIndex` so nothing is hard-wired to the seed — pass the live one (`indexSalad()`
   over `useSaladCatalog()`) or the seed is used as a fallback.
 - `app/api/catalog/route.ts` **must stay `dynamic = "force-dynamic"`.** Without it Next prerenders
@@ -325,7 +325,7 @@ find, because it shows up as a blank render, a hydration crash or a phone-only v
 
 - **Salad orders are stored, but in their own lane.** They live in the same `orders` collection
   with `kind: "salad"` and a `salads` array (ingredients, grams, sauces, bowl size, macros), and
-  are served by `lib/salad-order-server.ts` to the admin's «سالاد بار» tab. The shop order lists
+  are served by `lib/salad-order-server.ts` to the admin's «پروفیت» tab. The shop order lists
   deliberately exclude them (`SHOP_ONLY` in `lib/order-server.ts`), because their `items` array is
   empty and the shop UI would render them blank. Payment is the shop's own hardened path, not a
   copy: `placeSaladOrder` (`POST /api/salad-orders`) takes `pay: "online" | "cod" | "wallet"` plus

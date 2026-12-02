@@ -86,7 +86,7 @@ export function useCatalog(): PublicCatalog {
   return useSyncExternalStore(subscribeCatalog, getCatalogSnapshot, () => DEFAULT_CATALOG);
 }
 
-/** کاتالوگ سالاد بار — تا وقتی /api/catalog نیامده، داده‌ی اولیه */
+/** کاتالوگ پروفیت — تا وقتی /api/catalog نیامده، داده‌ی اولیه */
 export function useSaladCatalog(): SaladCatalog {
   return useCatalog().salad || SEED_SALAD_CATALOG;
 }

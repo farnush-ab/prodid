@@ -45,7 +45,7 @@ export interface OrderDoc {
   deliveryFee: number | null;
   hasWeightItems: boolean;
   coupon: OrderCoupon | null;
-  /* سفارش سالاد بار در همین مجموعه ذخیره می‌شود: kind آن را از سفارش
+  /* سفارش پروفیت در همین مجموعه ذخیره می‌شود: kind آن را از سفارش
      فروشگاه جدا می‌کند و بقیه فیلدها فقط برای سالاد معنی دارند. */
   kind: "shop" | "salad";
   salads: SaladOrderLine[];

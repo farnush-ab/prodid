@@ -46,7 +46,7 @@ export function SaladTeaser() {
       <section ref={box.ref} className={`sbt ${box.revealClass}`} aria-labelledby="sbt-title">
         <div className="sbt-copy">
           <span className="sbt-eyebrow">
-            <Icon name="leaf" className="ico" /> تازه در پرودید
+            <Icon name="leaf" className="ico" /> پروفیت · تازه در پرودید
           </span>
           <h2 id="sbt-title">
             سالادت را <em>خودت</em> بچین
@@ -68,7 +68,7 @@ export function SaladTeaser() {
           </div>
           <div className="sbt-cta">
             <Link className="btn btn-primary" href={pageHref("salad-bar")}>
-              بزن بریم سالاد بار <Icon name="arrow" />
+              بزن بریم پروفیت <Icon name="arrow" />
             </Link>
             <span className="sbt-from">
               از {faNum.format(cheapest)} تومان

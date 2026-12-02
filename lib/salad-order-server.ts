@@ -1,5 +1,5 @@
 /* ---------------------------------------------------------
-   ثبت و خواندن سفارش‌های سالاد بار (فقط سرور).
+   ثبت و خواندن سفارش‌های پروفیت (فقط سرور).
    سالادها در همان مجموعهٔ Order با kind:"salad" ذخیره می‌شوند تا شمارهٔ
    سفارش، گردش وضعیت و ابزارهای پنل مدیریت مشترک بماند.
    هیچ قیمتی از سمت کلاینت پذیرفته نمی‌شود؛ همه‌چیز این‌جا دوباره از
@@ -17,6 +17,7 @@ import {
   activeGateway,
   canViewOrder,
   findOrderByNo,
+  grantCashback,
   isPayCheckable,
   refundCancelledOrderToWallet,
   requestZarinpalForOrder,
@@ -165,6 +166,8 @@ export function toPublicSaladOrder(
     walletUsed: doc.walletUsed || 0,
     due: doc.paymentStatus === "paid" ? 0 : orderDue({ estimatedTotal: doc.estimatedTotal, finalTotal: doc.finalTotal, coupon: null, walletUsed: doc.walletUsed }),
     payRef: doc.payRef || "",
+    cashback: doc.cashback || 0,
+    refundedToWallet: doc.refundedToWallet || 0,
     ...((doc.payAttempts || []).some((a) => a.sandbox && a.status === "paid") ? { paySandbox: true } : {}),
     ...(isPayCheckable(doc) ? { payCheckable: true } : {}),
     ...(doc.payAttempts?.length ? { lastAttempt: doc.payAttempts[doc.payAttempts.length - 1].status } : {}),
@@ -356,6 +359,15 @@ export async function retrySaladPayment(orderNo: string, user: { id: string; pho
   return { order: toPublicSaladOrder(saved, { token: true }), paymentUrl };
 }
 
+/** سفارش‌های پروفیت خود مشتری برای «سفارش‌های من» حساب کاربری */
+export async function listSaladOrdersForUser(user: { id: string; phone: string }, limit = 50): Promise<PublicSaladOrder[]> {
+  await dbConnect();
+  const docs = await Order.find({ kind: "salad", $or: [{ userId: user.id }, { "customer.phone": user.phone }] })
+    .sort({ createdAt: -1 })
+    .limit(limit);
+  return docs.map((d) => toPublicSaladOrder(d));
+}
+
 export async function listSaladOrders(limit = 200): Promise<PublicSaladOrder[]> {
   await dbConnect();
   const docs = await Order.find({ kind: "salad" }).sort({ createdAt: -1 }).limit(limit);
@@ -409,7 +421,18 @@ export async function adminPatchSaladOrder(
     doc.status = patch.status;
   }
 
+  /* تحویل شد: پولِ پرداخت حضوری (شعبه یا پیک) همان لحظه گرفته شده، پس
+     سفارش خودکار «پرداخت‌شده» می‌شود. آنلاین فقط با تایید بانک پرداخت‌شده است. */
+  const justDelivered = doc.status === "delivered" && prev !== "delivered";
+  if (justDelivered && doc.paymentStatus !== "paid" && (doc.paymentMethod === "cod" || doc.paymentMethod === "card")) {
+    doc.paymentStatus = "paid";
+  }
+
   await doc.save();
+  // اعتبار هدیهٔ درصدی کیف پول، مثل سفارش فروشگاه (یک بار برای هر سفارش)
+  if (justDelivered) {
+    await grantCashback(doc).catch((err) => console.error("[salad cashback]", err));
+  }
   if (doc.status === "cancelled" && prev !== "cancelled") {
     // سهم کیف پول خودکار برمی‌گردد؛ مبلغ پرداخت‌شدهٔ آنلاین با دکمهٔ جدا
     await refundCancelledOrderToWallet(doc, { includePaid: false, by });

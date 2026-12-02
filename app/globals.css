@@ -271,7 +271,7 @@ label { font-weight: 500; font-size: 0.9rem; display: block; margin-bottom: 8px;
   display: flex; flex-direction: column;
   align-items: center; justify-content: center;
   gap: 3px;
-  /* با پنج آیتم، برچسب دوکلمه‌ای («سالاد بار») نباید بشکند */
+  /* با پنج آیتم، برچسب‌ها نباید بشکنند */
   white-space: nowrap;
   font-size: 0.66rem;
   color: var(--ink-2);
@@ -2306,7 +2306,7 @@ button.adm-metric:hover::after { opacity: 0.75; transform: rotate(45deg) transla
 }
 
 /* =========================================================
-   سالاد بار
+   پروفیت
    کاسه‌ای که همان لحظه ساخته می‌شود: ستون چسبان در دسکتاپ،
    نوار چسبان در موبایل. هر ماده با یک قوس به داخل کاسه پرواز
    می‌کند. همه کلاس‌ها با sb- شروع می‌شوند تا با بقیه سایت قاطی نشود.
@@ -2766,7 +2766,7 @@ body.sb-page .site-header { position: static; }
   .sb-floater, .sb-pcwrap { animation: none !important; }
 }
 
-/* نوار پایین سالاد بار روی دکمه شناور دستیار و toast می‌افتاد؛
+/* نوار پایین پروفیت روی دکمه شناور دستیار و toast می‌افتاد؛
    در این صفحه هر دو را بالاتر می‌بریم. */
 body.sb-page #prodid-assistant { bottom: calc(var(--bottomnav-h) + 74px); }
 body.sb-page .toast { bottom: calc(var(--bottomnav-h) + 78px); }
@@ -2780,7 +2780,7 @@ body.sb-page .toast { bottom: calc(var(--bottomnav-h) + 78px); }
 }
 
 /* =========================================================
-   بخش دعوت به سالاد بار در صفحه اصلی (.sbt-)
+   بخش دعوت به پروفیت در صفحه اصلی (.sbt-)
    ========================================================= */
 
 .sbt {
@@ -2880,7 +2880,7 @@ body.sb-page .toast { bottom: calc(var(--bottomnav-h) + 78px); }
   .sbt-bowl svg, .sbt-tag { animation: none; }
 }
 
-/* ---------- پنل مدیریت: سالاد بار ---------- */
+/* ---------- پنل مدیریت: پروفیت ---------- */
 .sb-prep-grid { display: flex; flex-wrap: wrap; gap: 8px; padding: 16px 18px; }
 .sb-prep-chip {
   display: inline-flex; flex-direction: column; gap: 1px;
@@ -2948,10 +2948,17 @@ body.sb-page .toast { bottom: calc(var(--bottomnav-h) + 78px); }
   display: block;
   filter: drop-shadow(0 3px 4px rgba(38, 32, 25, 0.22));
 }
-.sb-preset-photo { object-fit: cover; border-radius: var(--radius); }
+/* عکس آپلودی سالاد آماده: کل عرض کارت، وسط‌چین، هم‌قد طرح برداری. پس‌زمینهٔ سفید عکس
+   با multiply در گرادیان کرم کارت حل می‌شود تا قاب سفید جدا دیده نشود. */
+.sb-preset-art-photo { padding: 6px 10px; overflow: hidden; box-sizing: border-box; }
+.sb-preset-photo {
+  width: 100%; height: 92px; min-height: 0; display: block;
+  object-fit: contain; object-position: center;
+  mix-blend-mode: multiply;
+}
 .sbt-bowl img { width: 100%; height: auto; display: block; border-radius: 50%; animation: sbtSwap 0.6s var(--ease); }
 
-/* ---------- پنل مدیریت: کاتالوگ سالاد بار ---------- */
+/* ---------- پنل مدیریت: کاتالوگ پروفیت ---------- */
 .sbc-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 .sbc-tabs button {
   border: 1px solid var(--line); background: var(--surface);
@@ -3159,7 +3166,7 @@ body.sb-page .toast { bottom: calc(var(--bottomnav-h) + 78px); }
 .adm-vr-row input:not([type="checkbox"]) { padding: 9px 12px; font-size: 0.82rem; }
 
 /* =========================================================
-   سالاد بار — پرداخت مستقیم (ادامهٔ پیشوند .sb-)
+   پروفیت — پرداخت مستقیم (ادامهٔ پیشوند .sb-)
    ========================================================= */
 .sb-pay { display: flex; flex-direction: column; gap: 8px; }
 .sb-pay .pay-option { margin: 0; }
@@ -3200,3 +3207,6 @@ body.sb-page .toast { bottom: calc(var(--bottomnav-h) + 78px); }
   border-radius: 0 0 22px 22px;
   box-shadow: 0 -10px 18px -14px rgba(28, 23, 18, 0.35);
 }
+/* سفارش پروفیت در «سفارش‌های من» حساب کاربری */
+.order-card .o-kind { display: inline-flex; align-items: center; gap: 4px; font-weight: 800; color: var(--brand-green-deep); }
+.order-card .o-kind svg { width: 14px; height: 14px; }

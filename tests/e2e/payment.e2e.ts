@@ -143,7 +143,7 @@ async function main() {
     };
 
 
-    /* ---------- سالاد بار ---------- */
+    /* ---------- پروفیت ---------- */
     const faToEn = (t: string) => t.replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d))).replace(/[^\d]/g, "");
 
     /** کاسهٔ پیش‌فرض را به سفارش اضافه می‌کند، تحویل حضوری را پر می‌کند و برگهٔ بازبینی را باز می‌کند */
@@ -182,7 +182,7 @@ async function main() {
 
     console.log("\nسناریوهای مرورگر:");
 
-    await step("سالاد بار، مهمان: بازبینی → «ورود و پرداخت» → ورود همان‌جا → مستقیم درگاه → «پرداخت انجام شد»", async () => {
+    await step("پروفیت، مهمان: بازبینی → «ورود و پرداخت» → ورود همان‌جا → مستقیم درگاه → «پرداخت انجام شد»", async () => {
       const ctx = await browser.newContext({ locale: "fa-IR" });
       await ctx.addInitScript(() => sessionStorage.setItem("prodid_vpn_notice", "1"));
       const g = await ctx.newPage();
@@ -341,7 +341,7 @@ async function main() {
       assert.equal(await page.getByRole("button", { name: "پرداخت آنلاین" }).first().isDisabled(), false);
     });
 
-    await step("سالاد بار: انصراف در درگاه → «پرداخت انجام نشد» → پرداخت دوباره → موفق", async () => {
+    await step("پروفیت: انصراف در درگاه → «پرداخت انجام نشد» → پرداخت دوباره → موفق", async () => {
       await saladToGateway(page);
       await Promise.all([page.waitForURL((u) => u.pathname === "/salad-bar"), page.click("#cancel")]);
       await page.locator(".app-modal h3", { hasText: "پرداخت انجام نشد" }).waitFor();
@@ -354,7 +354,7 @@ async function main() {
       assert.equal(doc?.payAttempts.length, 2);
     });
 
-    await step("سالاد بار: قطعی درگاه هنگام تایید → «در حال بررسی» → بررسی دوباره → موفق", async () => {
+    await step("پروفیت: قطعی درگاه هنگام تایید → «در حال بررسی» → بررسی دوباره → موفق", async () => {
       await saladToGateway(page);
       gw.verifyMode = "down";
       await Promise.all([page.waitForURL((u) => u.pathname === "/salad-bar"), page.click("#pay")]);
@@ -368,7 +368,7 @@ async function main() {
       assert.equal((await mongoose.connection.collection("orders").findOne({ orderNo: no }))?.paymentStatus, "paid");
     });
 
-    await step("سالاد بار: پرداخت در شعبه بدون درگاه ثبت می‌شود", async () => {
+    await step("پروفیت: پرداخت در شعبه بدون درگاه ثبت می‌شود", async () => {
       await saladToReview(page, PHONE);
       await page.locator(".sb-pay .pay-option", { hasText: "پرداخت در شعبه" }).click();
       const btn = page.locator(".sb-modal-foot .btn-primary");
@@ -385,7 +385,7 @@ async function main() {
       await page.getByRole("button", { name: "ساختن سالاد تازه" }).click();
     });
 
-    await step("سالاد بار: «برگشت» مرورگر از صفحهٔ درگاه → سفارش پرداخت‌نشده با دکمهٔ پرداخت نشان داده می‌شود", async () => {
+    await step("پروفیت: «برگشت» مرورگر از صفحهٔ درگاه → سفارش پرداخت‌نشده با دکمهٔ پرداخت نشان داده می‌شود", async () => {
       await saladToGateway(page);
       await page.goBack();
       await page.waitForURL((u) => u.pathname === "/salad-bar");

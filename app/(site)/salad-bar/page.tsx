@@ -1,7 +1,7 @@
 "use client";
 
 /* =========================================================
-   پرودید — سالاد بار
+   پرودید — پروفیت
    کاسه همیشه جلوی چشم است (ستون چسبان در دسکتاپ، نوار چسبان در
    موبایل) و هر ماده‌ای که انتخاب شود با یک قوس به داخل کاسه پرواز
    می‌کند. سفارش نهایی مثل بقیه سفارش‌های سایت از طریق واتس‌اپ به
@@ -580,7 +580,7 @@ export default function SaladBarPage() {
     <>
       <section className="sb-hero">
         <div className="container">
-          <span className="sb-eyebrow">تازه و دلخواه</span>
+          <span className="sb-eyebrow">پروفیت · سالاد تازه و دلخواه</span>
           <h1>
             سالادت را <em>خودت</em> بچین
           </h1>
@@ -673,7 +673,9 @@ export default function SaladBarPage() {
                   <button key={p.id || p.n} type="button" className="sb-preset" onClick={() => loadPreset(i)}>
                     {p.image ? (
                       /* عکس واقعی که ادمین آپلود کرده؛ نبودش یعنی همان طرح برداری */
-                      <img className="sb-preset-art sb-preset-photo" src={saladImageSrc(p.image)} alt="" loading="lazy" />
+                      <span className="sb-preset-art sb-preset-art-photo">
+                        <img className="sb-preset-photo" src={saladImageSrc(p.image)} alt="" loading="lazy" />
+                      </span>
                     ) : (
                       <Svg className="sb-preset-art" html={saladBowlSvg(p.items, p.sauces, c.weight / idx.size[p.size].cap, { simple: true, idx })} />
                     )}
@@ -985,7 +987,7 @@ export default function SaladBarPage() {
                   <div className="sb-alert info">
                     <Icon name="info" className="ico" />
                     <span>
-                      داخل فروشگاه روی هر میز و روی پیشخان سالاد بار یک بارکد هست؛ با اسکن آن مستقیم همین صفحه باز
+                      داخل فروشگاه روی هر میز و روی پیشخان پروفیت یک بارکد هست؛ با اسکن آن مستقیم همین صفحه باز
                       می‌شود — بدون نوبت و بدون صف.
                     </span>
                   </div>

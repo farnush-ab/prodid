@@ -177,8 +177,8 @@ export function SaladCatalogView({
     <div>
       <div className="adm-page-head">
         <div>
-          <h1>مواد و سالادهای سالاد بار</h1>
-          <p>هرچه این‌جا بسازی، همان لحظه در صفحهٔ سالاد بار سایت دیده می‌شود</p>
+          <h1>مواد و سالادهای پروفیت</h1>
+          <p>هرچه این‌جا بسازی، همان لحظه در صفحهٔ پروفیت سایت دیده می‌شود</p>
         </div>
         {canEdit ? (
           <button
@@ -568,7 +568,7 @@ export function SaladCatalogView({
             <div className="acc-setting-row" style={{ padding: "6px 0" }}>
               <div>
                 <b>در سایت نشان داده شود</b>
-                <span className="hint">خاموش کنی، از سالاد بار حذف می‌شود ولی داده‌اش می‌ماند</span>
+                <span className="hint">خاموش کنی، از پروفیت حذف می‌شود ولی داده‌اش می‌ماند</span>
               </div>
               <label className="acc-switch">
                 <input type="checkbox" checked={ingDraft.available !== false} onChange={(e) => setIngDraft({ ...ingDraft, available: e.target.checked })} />
