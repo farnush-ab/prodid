@@ -3157,3 +3157,46 @@ body.sb-page .toast { bottom: calc(var(--bottomnav-h) + 78px); }
 .adm-vr-head .btn { flex-shrink: 0; }
 .adm-vr-row { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr) auto auto; gap: 8px; align-items: center; margin-top: 10px; }
 .adm-vr-row input:not([type="checkbox"]) { padding: 9px 12px; font-size: 0.82rem; }
+
+/* =========================================================
+   سالاد بار — پرداخت مستقیم (ادامهٔ پیشوند .sb-)
+   ========================================================= */
+.sb-pay { display: flex; flex-direction: column; gap: 8px; }
+.sb-pay .pay-option { margin: 0; }
+.sb-pay-wallet b .ico { color: var(--brand-green-deep); }
+.sb-sum-total { margin-bottom: 0; }
+.sb-sum-minus { color: var(--brand-green-deep); }
+.sb-modal-foot .btn { min-height: 44px; }
+@media (max-width: 480px) {
+  .sb-modal-foot { flex-direction: column-reverse; }
+  .sb-modal-foot .btn { width: 100%; justify-content: center; }
+}
+.sb-result {
+  text-align: center;
+  padding: 14px 12px;
+  margin-bottom: 14px;
+  border-radius: var(--radius);
+  background: var(--wine-tint);
+}
+.sb-result-paid, .sb-result-placed { background: var(--brand-green-tint); }
+.sb-result-pending { background: var(--brand-orange-tint); }
+.sb-result-no { display: block; font-size: 1.6rem; font-weight: 900; letter-spacing: 1px; color: var(--espresso-800); }
+.sb-result-label { display: block; margin-top: 4px; font-size: 0.75rem; color: var(--ink-2); }
+.sb-checkout { display: flex; flex-direction: column; gap: 12px; border-color: var(--wine-border); }
+.sb-checkout-sum { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.sb-checkout-sum span { font-size: 0.85rem; color: var(--ink-2); }
+.sb-checkout-sum b { font-size: 1.3rem; font-weight: 900; color: var(--brand-orange-deep); }
+.sb-checkout-btn { min-height: 50px; font-size: 1rem; }
+.sb-checkout-hint { display: flex; align-items: center; gap: 6px; font-size: 0.78rem; color: var(--ink-2); }
+.sb-checkout-hint .ico { width: 15px; height: 15px; flex-shrink: 0; }
+.sb-aside-cart { display: flex; flex-direction: column; gap: 8px; padding: 12px 16px 16px; border-top: 1px dashed var(--line); font-size: 0.8rem; color: var(--ink-2); }
+.sb-aside-cart b { color: var(--espresso-800); }
+/* دکمهٔ پرداخت برگهٔ بازبینی همیشه دیده شود؛ فهرست بلند سالادها زیرش اسکرول می‌خورد */
+.sb-review-foot {
+  position: sticky; bottom: -22px; z-index: 2;
+  margin: 16px -24px -22px; padding: 12px 24px 16px;
+  background: var(--surface);
+  border-top: 1px solid var(--line);
+  border-radius: 0 0 22px 22px;
+  box-shadow: 0 -10px 18px -14px rgba(28, 23, 18, 0.35);
+}

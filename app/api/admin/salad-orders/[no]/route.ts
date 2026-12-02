@@ -9,7 +9,7 @@ export const runtime = "nodejs";
 export async function PATCH(req: Request, { params }: { params: { no: string } }) {
   try {
     const user = await requireStaff();
-    let body: { action?: "advance" | "cancel"; status?: OrderStatus };
+    let body: { action?: "advance" | "cancel" | "markPaid" | "refundToWallet"; status?: OrderStatus };
     try {
       body = await req.json();
     } catch {
@@ -17,9 +17,11 @@ export async function PATCH(req: Request, { params }: { params: { no: string } }
     }
 
     if (body.action === "cancel") requireCan(user, "orders.cancel");
+    else if (body.action === "markPaid") requireCan(user, "payments");
+    else if (body.action === "refundToWallet") requireCan(user, "wallet");
     else requireCan(user, "salad");
 
-    const order = await adminPatchSaladOrder(params.no, body);
+    const order = await adminPatchSaladOrder(params.no, body, user.phone);
     return NextResponse.json({ order });
   } catch (err) {
     if (err instanceof OrderError) {

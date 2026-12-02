@@ -12,7 +12,21 @@ import { dbConnect } from "@/lib/mongodb";
 import { normalizePhone } from "@/lib/phone";
 import { isPhoneBlocked } from "@/lib/blocklist";
 import { getStoreSettings } from "@/lib/catalog-server";
-import { OrderError } from "@/lib/order-server";
+import {
+  OrderError,
+  activeGateway,
+  canViewOrder,
+  findOrderByNo,
+  isPayCheckable,
+  refundCancelledOrderToWallet,
+  requestZarinpalForOrder,
+} from "@/lib/order-server";
+import { orderDue } from "@/lib/order";
+import { walletShare } from "@/lib/wallet";
+import { WalletError, debitWallet, getBalance } from "@/lib/wallet-server";
+import { AqayepardakhtError } from "@/lib/aqayepardakht";
+import { ZarinpalError } from "@/lib/zarinpal";
+import { paymentLog } from "@/lib/payment-log";
 import { sendPatternSms, type SmsPattern } from "@/lib/sms";
 import type { OrderStatus } from "@/lib/order";
 import { Counter } from "@/models/Counter";
@@ -29,7 +43,7 @@ import {
   type SaladWay,
 } from "@/lib/salad";
 import { getSaladCatalog } from "@/lib/salad-catalog-server";
-import type { PublicSaladOrder, SaladOrderLine } from "@/lib/salad-order";
+import type { PublicSaladOrder, SaladOrderLine, SaladPayMethod } from "@/lib/salad-order";
 
 const SALAD_STATUS_PATTERN: Partial<Record<OrderStatus, SmsPattern>> = {
   confirmed: "orderConfirmed",
@@ -51,6 +65,14 @@ export interface CreateSaladOrderInput {
   phone: string;
   address?: string;
   note?: string;
+  /** online = درگاه، cod = پرداخت حضوری (شعبه یا پیک)، wallet = فقط کیف پول */
+  pay?: string;
+  /** موجودی کیف پول تا سقف مبلغ سفارش خرج شود (فقط برای کاربر واردشده) */
+  useWallet?: boolean;
+}
+
+function isSaladPay(v: string): v is SaladPayMethod {
+  return v === "online" || v === "cod" || v === "wallet";
 }
 
 function isWay(v: string): v is SaladWay {
@@ -138,6 +160,14 @@ export function toPublicSaladOrder(
     subtotal: doc.estimatedTotal - (doc.deliveryFee || 0),
     deliveryFee: doc.deliveryFee || 0,
     total: doc.estimatedTotal,
+    paymentMethod: (doc.paymentMethod === "card" ? "cod" : doc.paymentMethod) as SaladPayMethod,
+    paymentStatus: doc.paymentStatus,
+    walletUsed: doc.walletUsed || 0,
+    due: doc.paymentStatus === "paid" ? 0 : orderDue({ estimatedTotal: doc.estimatedTotal, finalTotal: doc.finalTotal, coupon: null, walletUsed: doc.walletUsed }),
+    payRef: doc.payRef || "",
+    ...((doc.payAttempts || []).some((a) => a.sandbox && a.status === "paid") ? { paySandbox: true } : {}),
+    ...(isPayCheckable(doc) ? { payCheckable: true } : {}),
+    ...(doc.payAttempts?.length ? { lastAttempt: doc.payAttempts[doc.payAttempts.length - 1].status } : {}),
     createdAt: (doc.createdAt instanceof Date ? doc.createdAt : new Date(doc.createdAt)).toISOString(),
     ...(opts?.token ? { viewToken: doc.viewToken } : {}),
   };
@@ -154,6 +184,8 @@ export async function createSaladOrder(
   const way = String(input.way || "");
 
   if (!isWay(way)) throw new OrderError("روش تحویل نامعتبر است");
+  const pay = String(input.pay || "cod");
+  if (!isSaladPay(pay)) throw new OrderError("روش پرداخت نامعتبر است");
   if (!name || !phone) throw new OrderError("نام و شمارهٔ موبایل لازم است");
   if (way === "delivery" && !address) throw new OrderError("برای ارسال، آدرس لازم است");
   if (await isPhoneBlocked(phone)) {
@@ -166,6 +198,15 @@ export async function createSaladOrder(
   const settings = await getStoreSettings();
   if (settings.features.maintenance) {
     throw new OrderError("فروشگاه موقتاً در حال تعمیر و نگهداری است");
+  }
+  if (pay === "online") {
+    if (!sessionUser) throw new OrderError("برای پرداخت آنلاین ابتدا وارد حساب شوید", 401);
+    if (!settings.features.onlinePay || !activeGateway()) throw new OrderError("پرداخت آنلاین فعلا فعال نیست");
+  }
+  const useWallet = pay === "wallet" || Boolean(input.useWallet);
+  if (useWallet) {
+    if (!sessionUser) throw new OrderError("برای پرداخت با کیف پول ابتدا وارد حساب شوید", 401);
+    if (!settings.wallet.enabled) throw new OrderError("کیف پول فعلا غیرفعال است");
   }
 
   const rawSalads = Array.isArray(input.salads) ? input.salads : [];
@@ -194,6 +235,18 @@ export async function createSaladOrder(
     throw new OrderError("تعداد سفارش‌های این شماره در یک ساعت گذشته زیاد است. کمی بعد تلاش کنید.", 429);
   }
 
+  /* سهم کیف پول؛ اگر کل مبلغ را بپوشاند سفارش همین حالا پرداخت‌شده است */
+  const total = subtotal + deliveryFee;
+  let walletUsed = 0;
+  let payMethod: SaladPayMethod = pay;
+  if (useWallet && sessionUser) {
+    walletUsed = walletShare(total, await getBalance(sessionUser.id));
+    if (walletUsed >= total && total > 0) payMethod = "wallet";
+    else if (pay === "wallet") {
+      throw new OrderError("موجودی کیف پول برای کل سفارش کافی نیست؛ روش پرداخت دیگری هم انتخاب کنید");
+    }
+  }
+
   const order = await Order.create({
     orderNo: await nextSaladOrderNo(),
     viewToken: randomBytes(16).toString("hex"),
@@ -205,10 +258,11 @@ export async function createSaladOrder(
     // و زمان واقعی در saladSlot/saladSlotLabel ذخیره می‌شود.
     day: "today",
     slot: "12-15",
-    paymentMethod: "cod",
-    paymentStatus: "unpaid",
+    paymentMethod: payMethod,
+    paymentStatus: payMethod === "wallet" ? "paid" : "unpaid",
+    walletUsed,
     status: "pending",
-    estimatedTotal: subtotal + deliveryFee,
+    estimatedTotal: total,
     finalTotal: null,
     deliveryFee,
     hasWeightItems: true,
@@ -220,7 +274,86 @@ export async function createSaladOrder(
     saladSlotLabel: saladSlotLabel(way, input.slot),
   });
 
+  if (walletUsed > 0 && sessionUser) {
+    try {
+      await debitWallet({
+        userId: sessionUser.id,
+        amount: walletUsed,
+        type: "order",
+        orderNo: order.orderNo,
+        note: `پرداخت سفارش سالاد ${order.orderNo}`,
+        dedupe: `order:${order.orderNo}`,
+        sms: false,
+      });
+    } catch (err) {
+      // موجودی در همین فاصله خرج شده → سفارش ثبت نشود
+      await Order.deleteOne({ _id: order._id });
+      if (err instanceof WalletError) throw new OrderError(err.message, err.status);
+      throw err;
+    }
+  }
+
   return toPublicSaladOrder(order, { token: true });
+}
+
+/** خطای شروع پرداخت بعد از ثبت سفارش: سفارش هست، فقط درگاه باز نشد (بدون سفارش تکراری) */
+export class SaladPaymentStartError extends OrderError {
+  order: PublicSaladOrder;
+  constructor(message: string, status: number, order: PublicSaladOrder) {
+    super(message, status);
+    this.order = order;
+  }
+}
+
+/**
+ * ثبت سفارش سالاد و در صورت پرداخت آنلاین، ساختن تراکنش درگاه.
+ * paymentUrl خالی یعنی درگاه لازم نیست (پرداخت حضوری یا کیف پول کل مبلغ را داده).
+ * پرداخت آنلاین سالاد دقیقا همان مسیر سفارش فروشگاه را می‌رود (payAttempts،
+ * تایید سمت سرور، بررسی دوباره)، چون هر دو در مجموعهٔ Order هستند.
+ */
+export async function placeSaladOrder(
+  input: CreateSaladOrderInput,
+  sessionUser: { id: string; phone: string } | null,
+  appUrl?: string
+): Promise<{ order: PublicSaladOrder; paymentUrl: string }> {
+  const created = await createSaladOrder(input, sessionUser);
+  if (created.paymentMethod !== "online" || created.paymentStatus === "paid" || created.due <= 0) {
+    return { order: created, paymentUrl: "" };
+  }
+  const doc = await findOrderByNo(created.orderNo);
+  if (!doc) throw new OrderError("سفارش ثبت شد اما برای پرداخت پیدا نشد", 500);
+  try {
+    const { paymentUrl, doc: saved } = await requestZarinpalForOrder(doc, appUrl);
+    return { order: toPublicSaladOrder(saved, { token: true }), paymentUrl };
+  } catch (err) {
+    if (err instanceof OrderError || err instanceof AqayepardakhtError || err instanceof ZarinpalError) {
+      paymentLog("warn", "create.failed", { kind: "salad", orderNo: created.orderNo, code: (err as AqayepardakhtError).code, message: err.message });
+      throw new SaladPaymentStartError(err.message, err.status, created);
+    }
+    throw err;
+  }
+}
+
+/** نمایش یک سفارش سالاد به مشتری (با ورود یا viewToken) — برای صفحهٔ بازگشت از درگاه */
+export async function getSaladOrderForViewer(
+  orderNo: string,
+  access: { user?: { id: string; phone: string } | null; token?: string | null }
+): Promise<PublicSaladOrder> {
+  await dbConnect();
+  const doc = await Order.findOne({ orderNo, kind: "salad" });
+  if (!doc) throw new OrderError("سفارش پیدا نشد", 404);
+  if (!canViewOrder(doc, access)) throw new OrderError("دسترسی به این سفارش ندارید", 403);
+  return toPublicSaladOrder(doc, { token: true });
+}
+
+/** پرداخت دوباره (بعد از ناموفق) — همان تراکنش‌سازی فروشگاه */
+export async function retrySaladPayment(orderNo: string, user: { id: string; phone: string }, appUrl?: string) {
+  await dbConnect();
+  const doc = await Order.findOne({ orderNo, kind: "salad" });
+  if (!doc) throw new OrderError("سفارش پیدا نشد", 404);
+  if (!canViewOrder(doc, { user })) throw new OrderError("دسترسی به این سفارش ندارید", 403);
+  const { paymentUrl, doc: saved } = await requestZarinpalForOrder(doc, appUrl);
+  return { order: toPublicSaladOrder(saved, { token: true }), paymentUrl };
 }
 
 export async function listSaladOrders(limit = 200): Promise<PublicSaladOrder[]> {
@@ -241,13 +374,29 @@ const NEXT_SALAD_STATUS: Partial<Record<OrderStatus, OrderStatus>> = {
 
 export async function adminPatchSaladOrder(
   orderNo: string,
-  patch: { action?: "advance" | "cancel"; status?: OrderStatus }
+  patch: { action?: "advance" | "cancel" | "markPaid" | "refundToWallet"; status?: OrderStatus },
+  by = ""
 ): Promise<PublicSaladOrder> {
   await dbConnect();
   const doc = await Order.findOne({ orderNo, kind: "salad" });
   if (!doc) throw new OrderError("سفارش سالاد پیدا نشد", 404);
 
   const prev = doc.status;
+  if (patch.action === "refundToWallet") {
+    if (doc.status !== "cancelled") throw new OrderError("اول سفارش را لغو کنید");
+    if (doc.refundedToWallet) throw new OrderError("مبلغ این سفارش قبلا به کیف پول برگشته");
+    if (doc.paymentStatus !== "paid" || doc.paymentMethod === "wallet") {
+      throw new OrderError("مبلغی خارج از کیف پول برای این سفارش پرداخت نشده");
+    }
+    await refundCancelledOrderToWallet(doc, { includePaid: true, by });
+    return toPublicSaladOrder(doc);
+  }
+  if (patch.action === "markPaid") {
+    // پرداخت حضوری در شعبه یا به پیک دریافت شد
+    doc.paymentStatus = "paid";
+    await doc.save();
+    return toPublicSaladOrder(doc);
+  }
   if (patch.action === "advance") {
     const next = NEXT_SALAD_STATUS[doc.status];
     if (!next) throw new OrderError("این سفارش مرحلهٔ بعدی ندارد");
@@ -261,6 +410,10 @@ export async function adminPatchSaladOrder(
   }
 
   await doc.save();
+  if (doc.status === "cancelled" && prev !== "cancelled") {
+    // سهم کیف پول خودکار برمی‌گردد؛ مبلغ پرداخت‌شدهٔ آنلاین با دکمهٔ جدا
+    await refundCancelledOrderToWallet(doc, { includePaid: false, by });
+  }
   const order = toPublicSaladOrder(doc);
 
   if (doc.status !== prev) {

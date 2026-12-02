@@ -59,7 +59,7 @@ function couponFromDoc(doc: { coupon?: OrderCoupon | null }): OrderCoupon | null
 }
 
 /** پرداخت آنلاینی که به درگاه رفته ولی هنوز تایید نشده و می‌شود وضعیتش را از درگاه پرسید */
-function isPayCheckable(doc: OrderDoc) {
+export function isPayCheckable(doc: OrderDoc) {
   if (doc.paymentMethod !== "online" || doc.paymentStatus === "paid" || doc.status === "cancelled") return false;
   const list = doc.payAttempts || [];
   if (list.length) return list[list.length - 1].status !== "paid";
@@ -103,6 +103,7 @@ export function toPublicOrder(doc: OrderDoc & { _id: Types.ObjectId }, opts?: { 
     payCheckable: isPayCheckable(doc),
     ...((doc.payAttempts || []).some((a) => a.sandbox && a.status === "paid") ? { paySandbox: true } : {}),
     createdAt: (doc.createdAt || new Date()).toISOString(),
+    ...(doc.kind === "salad" ? { kind: "salad" as const } : {}),
     ...(opts?.token ? { viewToken: doc.viewToken } : {}),
   };
 }
@@ -544,7 +545,8 @@ async function settleAqpAttempt(
   return { order: toPublicOrder(fresh, { token: true }), paid: true, pending: false };
 }
 
-async function requestZarinpalForOrder(doc: OrderDocument, appUrl?: string): Promise<{ paymentUrl: string; doc: OrderDocument }> {
+/* سفارش سالاد هم همین مسیر را می‌رود (lib/salad-order-server.ts)، پس export شده */
+export async function requestZarinpalForOrder(doc: OrderDocument, appUrl?: string): Promise<{ paymentUrl: string; doc: OrderDocument }> {
   if (doc.paymentMethod !== "online") {
     throw new OrderError("این سفارش پرداخت آنلاین ندارد");
   }

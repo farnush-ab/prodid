@@ -11,7 +11,8 @@ import {
   type PublicSaladOrder,
 } from "@/lib/salad-order";
 import { AppModal } from "@/components/AppModal";
-import { EmptyRow, StatusPill } from "./shared";
+import { EmptyRow, PayStatusPill, StatusPill } from "./shared";
+import { saladPayLabel } from "@/lib/salad-order";
 
 const money = (n: number) => `${faNum.format(Math.round(n))} تومان`;
 
@@ -39,11 +40,17 @@ export function SaladBarView({
   canEdit = true,
   onAdvance,
   onCancel,
+  onMarkPaid,
+  onRefundToWallet,
 }: {
   orders: PublicSaladOrder[];
   canEdit?: boolean;
   onAdvance: (orderNo: string) => void | Promise<void>;
   onCancel: (orderNo: string) => void | Promise<void>;
+  /** پرداخت حضوری (شعبه/پیک) دریافت شد */
+  onMarkPaid?: (orderNo: string) => void | Promise<void>;
+  /** برگشت مبلغ آنلاینِ سفارش لغوشده به کیف پول مشتری */
+  onRefundToWallet?: (orderNo: string) => void | Promise<void>;
 }) {
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState<"open" | "today" | "all">("open");
@@ -198,7 +205,12 @@ export function SaladBarView({
                       <div className="adm-cell-main">{SALAD_WAY_LABEL[o.way]}</div>
                       <div className="adm-cell-sub">{o.slotLabel}</div>
                     </td>
-                    <td className="amount">{money(o.total)}</td>
+                    <td>
+                      <div className="amount">{money(o.total)}</div>
+                      <div className="adm-cell-sub">
+                        {saladPayLabel(o.paymentMethod, o.way)} · {o.paymentStatus === "paid" ? "پرداخت شد" : o.payCheckable ? "در حال بررسی" : o.paymentStatus === "failed" ? "ناموفق" : "پرداخت نشده"}
+                      </div>
+                    </td>
                     <td>
                       <StatusPill status={o.status} />
                     </td>
@@ -293,6 +305,21 @@ export function SaladBarView({
               </span>
             </div>
 
+            <div className="adm-item-line">
+              <span>
+                پرداخت: {saladPayLabel(open.paymentMethod, open.way)}
+                {open.walletUsed ? ` — ${faNum.format(open.walletUsed)} تومان از کیف پول` : ""}
+                {open.payRef ? ` — رهگیری ${open.payRef}` : ""}
+                {open.paySandbox ? " (آزمایشی)" : ""}
+              </span>
+              <PayStatusPill status={open.paymentStatus} />
+            </div>
+            {open.paymentStatus !== "paid" && open.due && open.status !== "cancelled" ? (
+              <p className="hint">
+                {open.paymentMethod === "cod" ? `موقع تحویل ${money(open.due)} دریافت شود.` : open.payCheckable ? "پرداخت آنلاین منتظر تایید بانک است." : "پرداخت آنلاین انجام نشده."}
+              </p>
+            ) : null}
+
             {canEdit ? (
               <div className="adm-actions-row">
                 {OPEN_STATUSES.includes(open.status) ? (
@@ -307,11 +334,44 @@ export function SaladBarView({
                     مرحله بعد
                   </button>
                 ) : null}
+                {onMarkPaid && open.paymentMethod === "cod" && open.paymentStatus !== "paid" && open.status !== "cancelled" ? (
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    onClick={async () => {
+                      await onMarkPaid(open.orderNo);
+                      setOpen(null);
+                    }}
+                  >
+                    <Icon name="wallet" className="ico" /> پول دریافت شد
+                  </button>
+                ) : null}
+                {onRefundToWallet &&
+                open.status === "cancelled" &&
+                open.paymentStatus === "paid" &&
+                open.paymentMethod !== "wallet" ? (
+                  <button
+                    type="button"
+                    className="btn btn-outline"
+                    onClick={async () => {
+                      if (!confirm(`${money(open.total - open.walletUsed)} پرداخت‌شده به کیف پول مشتری برگردد؟`)) return;
+                      await onRefundToWallet(open.orderNo);
+                      setOpen(null);
+                    }}
+                  >
+                    <Icon name="wallet" className="ico" /> برگشت مبلغ به کیف پول
+                  </button>
+                ) : null}
                 {open.status !== "delivered" && open.status !== "cancelled" ? (
                   <button
                     type="button"
                     className="btn btn-light"
                     onClick={async () => {
+                      const paidNote =
+                        open.paymentStatus === "paid" && open.paymentMethod === "online"
+                          ? "\nاین سفارش آنلاین پرداخت شده؛ بعد از لغو می‌توانید مبلغ را به کیف پول مشتری برگردانید."
+                          : "";
+                      if (!confirm(`سفارش ${open.orderNo} لغو شود؟${paidNote}`)) return;
                       await onCancel(open.orderNo);
                       setOpen(null);
                     }}

@@ -4,7 +4,7 @@
    سفارش، گردش وضعیت، پیامک و ابزارهای پنل مدیریت دوباره نوشته نشوند.
    --------------------------------------------------------- */
 
-import type { OrderStatus } from "@/lib/order";
+import type { OrderStatus, PayStatus } from "@/lib/order";
 import type { SaladWay } from "@/lib/salad";
 
 /** یک مادهٔ داخل سالاد، با نامی که همان لحظهٔ سفارش ثبت شده است؛
@@ -49,8 +49,33 @@ export interface PublicSaladOrder {
   subtotal: number;
   deliveryFee: number;
   total: number;
+  /** روش پرداخت: آنلاین با درگاه، کیف پول، یا پرداخت هنگام تحویل */
+  paymentMethod: SaladPayMethod;
+  paymentStatus: PayStatus;
+  /** سهم کیف پول از مبلغ */
+  walletUsed: number;
+  /** مانده‌ای که باید با روش اصلی پرداخت شود */
+  due: number;
+  /** کد رهگیری بانک برای پرداخت آنلاین */
+  payRef: string;
+  /** تراکنش آزمایشی درگاه (پول واقعی جابه‌جا نشده) */
+  paySandbox?: boolean;
+  /** پرداخت آنلاین به درگاه رفته ولی هنوز تایید نشده؛ می‌شود وضعیتش را از درگاه پرسید */
+  payCheckable?: boolean;
+  /** وضعیت آخرین تلاش درگاه: pending = بانک هنوز جواب قطعی نداده، failed = انجام نشد */
+  lastAttempt?: "pending" | "failed" | "paid";
   createdAt: string;
   viewToken?: string;
+}
+
+/* «cod» برای سالاد یعنی پرداخت حضوری: در شعبه هنگام تحویل گرفتن، یا به پیک.
+   «wallet» را سرور خودش می‌گذارد وقتی موجودی کیف پول کل مبلغ را بپوشاند. */
+export type SaladPayMethod = "online" | "wallet" | "cod";
+
+export function saladPayLabel(m: SaladPayMethod, way: SaladWay): string {
+  if (m === "online") return "پرداخت آنلاین";
+  if (m === "wallet") return "کیف پول";
+  return way === "pickup" ? "پرداخت در شعبه" : "پرداخت به پیک";
 }
 
 export const SALAD_WAY_LABEL: Record<SaladWay, string> = {

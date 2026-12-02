@@ -324,6 +324,10 @@ export interface SaladOrderDraft {
   phone: string;
   address?: string;
   note?: string;
+  /** بعد از ثبت در سرور */
+  orderNo?: string;
+  /** وضعیت پرداخت برای پیام فروشنده، مثلا «آنلاین — پرداخت شد» */
+  payLine?: string;
 }
 
 export const SALAD_PICKUP_SLOTS = [
@@ -354,6 +358,7 @@ export function saladWhatsappText(d: SaladOrderDraft): string {
   const t = saladOrderTotal(d.salads, d.way);
   const lines: string[] = [];
   lines.push("سفارش سالاد بار پرودید");
+  if (d.orderNo) lines.push(`شماره سفارش: ${d.orderNo}`);
   lines.push("");
   d.salads.forEach((s, i) => {
     const size = sizeById[s.size];
@@ -379,6 +384,7 @@ export function saladWhatsappText(d: SaladOrderDraft): string {
   if (d.note) lines.push(`یادداشت: ${d.note}`);
   if (t.fee) lines.push(`هزینه ارسال: ${t.fee.toLocaleString("fa-IR")} تومان`);
   lines.push(`جمع کل: ${t.grand.toLocaleString("fa-IR")} تومان`);
+  if (d.payLine) lines.push(`پرداخت: ${d.payLine}`);
   return lines.join("\n");
 }
 

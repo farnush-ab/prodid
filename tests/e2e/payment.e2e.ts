@@ -18,6 +18,7 @@ import { startMockGateway } from "../helpers/mock-gateway";
 const PORT = Number(process.env.E2E_PORT || 3123);
 const APP = `http://localhost:${PORT}`;
 const PHONE = "09125550101";
+const SALAD_GUEST_PHONE = "09125550202";
 
 type Result = { name: string; ok: boolean; detail?: string };
 const results: Result[] = [];
@@ -91,6 +92,11 @@ async function main() {
     await mongoose.connection.collection("settings").updateOne({ key: "store" }, { $set: { "features.onlinePay": true } });
     await new Promise((r) => setTimeout(r, 3500));
 
+    // next dev صفحه‌ها را با اولین درخواست کامپایل می‌کند؛ صفحه‌های سنگین از قبل گرم شوند
+    for (const path of ["/salad-bar", "/login", "/checkout", "/account", "/faq"]) {
+      await fetch(`${APP}${path}`).catch(() => {});
+    }
+
     const context = await browser.newContext({ locale: "fa-IR" });
     // اعلان «VPN را خاموش کنید» (مرورگر تست بیرون از ایران است) جلوی کلیک‌ها را نگیرد
     await context.addInitScript(() => sessionStorage.setItem("prodid_vpn_notice", "1"));
@@ -136,7 +142,87 @@ async function main() {
       await Promise.all([p.waitForURL(`${gw.url}/startpay/**`), go.click()]);
     };
 
+
+    /* ---------- سالاد بار ---------- */
+    const faToEn = (t: string) => t.replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d))).replace(/[^\d]/g, "");
+
+    /** کاسهٔ پیش‌فرض را به سفارش اضافه می‌کند، تحویل حضوری را پر می‌کند و برگهٔ بازبینی را باز می‌کند */
+    const saladToReview = async (p: Page, phone: string) => {
+      /* سقف «۶ سفارش در ساعت» برای هر شماره واقعی است و سناریوهای فروشگاه
+         پیش‌تر با همین شماره سفارش داده‌اند؛ سفارش‌های قبلی را دو ساعت عقب
+         می‌بریم تا سقف دست نخورده بماند ولی سناریوها به آن نخورند. */
+      await mongoose.connection
+        .collection("orders")
+        .updateMany({ "customer.phone": phone }, { $set: { createdAt: new Date(Date.now() - 2 * 3600_000) } });
+      await p.goto(`${APP}/salad-bar`);
+      await p.waitForLoadState("networkidle", { timeout: 15_000 }).catch(() => {});
+      await p.locator(".sb-acts .btn-primary").click();
+      await p.locator(".sb-row").first().waitFor();
+      await p.locator(".sb-way", { hasText: "حضوری در شعبه" }).click();
+      await p.fill("#sb-name", "مشتری سالاد");
+      await p.fill("#sb-phone", phone);
+      await p.locator(".sb-slot").nth(1).click();
+      await p.locator(".sb-checkout-btn").click();
+      await p.locator(".sb-review").waitFor();
+    };
+
+    /** مبلغ «پرداخت آنلاین» برگهٔ بازبینی، رقم انگلیسی */
+    const reviewDue = async (p: Page) => faToEn((await p.locator(".sb-grand b").textContent()) || "");
+
+    const saladToGateway = async (p: Page) => {
+      await saladToReview(p, PHONE);
+      const due = await reviewDue(p);
+      await Promise.all([p.waitForURL(`${gw.url}/startpay/**`), p.locator(".sb-modal-foot .btn-primary").click()]);
+      assert.equal(await p.textContent("#amount"), due, "gateway amount equals the review total");
+      return due;
+    };
+
+    const lastSaladOrder = async () =>
+      mongoose.connection.collection("orders").find({ kind: "salad" }).sort({ createdAt: -1 }).limit(1).next();
+
     console.log("\nسناریوهای مرورگر:");
+
+    await step("سالاد بار، مهمان: بازبینی → «ورود و پرداخت» → ورود همان‌جا → مستقیم درگاه → «پرداخت انجام شد»", async () => {
+      const ctx = await browser.newContext({ locale: "fa-IR" });
+      await ctx.addInitScript(() => sessionStorage.setItem("prodid_vpn_notice", "1"));
+      const g = await ctx.newPage();
+      const prevPage = currentPage;
+      currentPage = g;
+      try {
+        await saladToReview(g, SALAD_GUEST_PHONE);
+        const due = await reviewDue(g);
+        const btn = g.locator(".sb-modal-foot .btn-primary");
+        assert.match((await btn.textContent()) || "", /ورود و پرداخت/);
+        await btn.click();
+        // ورود داخل همان صفحه؛ شماره از فرم سفارش پیش‌پر شده
+        const phoneInput = g.locator('input[placeholder="0913xxxxxxx"]');
+        await phoneInput.waitFor();
+        assert.equal(faToEn(await phoneInput.inputValue()), SALAD_GUEST_PHONE);
+        await g.locator('.app-modal button[type="submit"]').first().click();
+        let code = "";
+        await waitFor(() => {
+          const m = serverLog.match(new RegExp(`${SALAD_GUEST_PHONE} → (\\d{6})`));
+          if (m) code = m[1];
+          return Boolean(m);
+        }, 20_000, "OTP for salad guest");
+        // با رقم ششم کد خودش ارسال می‌شود؛ بعد از ورود باید بی‌توقف به درگاه برود
+        await Promise.all([g.waitForURL(`${gw.url}/startpay/**`, { timeout: 30_000 }), g.fill('input[placeholder="------"]', code)]);
+        assert.equal(await g.textContent("#amount"), due);
+        await Promise.all([g.waitForURL((u) => u.pathname === "/salad-bar"), g.click("#pay")]);
+        await g.locator(".app-modal h3", { hasText: "پرداخت انجام شد" }).waitFor();
+        const no = (await g.locator(".sb-result-no").textContent())?.trim() || "";
+        const doc = await mongoose.connection.collection("orders").findOne({ orderNo: no });
+        assert.equal(doc?.kind, "salad");
+        assert.equal(doc?.paymentStatus, "paid");
+        assert.equal(doc?.paymentMethod, "online");
+        assert.equal(String(doc?.estimatedTotal), due);
+        assert.equal(await g.evaluate(() => localStorage.getItem("prodid_saladbar")), "[]", "salad cart emptied");
+        assert.equal(new URL(g.url()).search, "", "result params removed from the address bar");
+      } finally {
+        currentPage = prevPage;
+        await ctx.close();
+      }
+    });
 
     await step("ورود با کد یک‌بارمصرف", async () => {
       await page.goto(`${APP}/login`);
@@ -148,8 +234,8 @@ async function main() {
         if (m) code = m[1];
         return Boolean(m);
       }, 20_000, "OTP in server log");
+      // رقم ششم کد، فرم را خودش ارسال می‌کند (کلیک دوباره روی «ورود» با آن مسابقه می‌داد)
       await page.fill('input[placeholder="------"]', code);
-      await page.getByRole("button", { name: /^ورود$/ }).click();
       // ورود کامل یعنی نشست سمت سرور ساخته شده (نه فقط تغییر آدرس صفحه)
       await waitFor(async () => {
         const session = await (await page.request.get(`${APP}/api/auth/session`)).json().catch(() => null);
@@ -253,6 +339,62 @@ async function main() {
       await page.waitForTimeout(500);
       assert.equal(await page.getByRole("button", { name: /در حال انتقال|لطفا صبر کنید/ }).count(), 0);
       assert.equal(await page.getByRole("button", { name: "پرداخت آنلاین" }).first().isDisabled(), false);
+    });
+
+    await step("سالاد بار: انصراف در درگاه → «پرداخت انجام نشد» → پرداخت دوباره → موفق", async () => {
+      await saladToGateway(page);
+      await Promise.all([page.waitForURL((u) => u.pathname === "/salad-bar"), page.click("#cancel")]);
+      await page.locator(".app-modal h3", { hasText: "پرداخت انجام نشد" }).waitFor();
+      const no = (await page.locator(".sb-result-no").textContent())?.trim() || "";
+      await Promise.all([page.waitForURL(`${gw.url}/startpay/**`), page.getByRole("button", { name: /پرداخت دوباره/ }).click()]);
+      await Promise.all([page.waitForURL((u) => u.pathname === "/salad-bar"), page.click("#pay")]);
+      await page.locator(".app-modal h3", { hasText: "پرداخت انجام شد" }).waitFor();
+      const doc = await mongoose.connection.collection("orders").findOne({ orderNo: no });
+      assert.equal(doc?.paymentStatus, "paid");
+      assert.equal(doc?.payAttempts.length, 2);
+    });
+
+    await step("سالاد بار: قطعی درگاه هنگام تایید → «در حال بررسی» → بررسی دوباره → موفق", async () => {
+      await saladToGateway(page);
+      gw.verifyMode = "down";
+      await Promise.all([page.waitForURL((u) => u.pathname === "/salad-bar"), page.click("#pay")]);
+      await page.locator(".app-modal h3", { hasText: "پرداخت در حال بررسی" }).waitFor();
+      assert.equal(await page.getByRole("button", { name: /پرداخت دوباره/ }).count(), 0, "no second payment while pending");
+      const no = (await page.locator(".sb-result-no").textContent())?.trim() || "";
+      assert.equal((await mongoose.connection.collection("orders").findOne({ orderNo: no }))?.paymentStatus, "unpaid");
+      gw.verifyMode = "ok";
+      await page.getByRole("button", { name: /بررسی دوباره/ }).click();
+      await page.locator(".app-modal h3", { hasText: "پرداخت انجام شد" }).waitFor();
+      assert.equal((await mongoose.connection.collection("orders").findOne({ orderNo: no }))?.paymentStatus, "paid");
+    });
+
+    await step("سالاد بار: پرداخت در شعبه بدون درگاه ثبت می‌شود", async () => {
+      await saladToReview(page, PHONE);
+      await page.locator(".sb-pay .pay-option", { hasText: "پرداخت در شعبه" }).click();
+      const btn = page.locator(".sb-modal-foot .btn-primary");
+      assert.match((await btn.textContent()) || "", /ثبت سفارش/);
+      const before = gw.calls.length;
+      await btn.click();
+      await page.locator(".app-modal h3", { hasText: "سفارشت ثبت شد" }).waitFor();
+      const doc = await lastSaladOrder();
+      assert.equal(doc?.paymentMethod, "cod");
+      assert.equal(doc?.paymentStatus, "unpaid");
+      assert.equal(gw.calls.length, before, "gateway not called");
+      // پنجرهٔ واتس‌اپ (تب جدید) بسته شود
+      for (const pg of page.context().pages()) if (pg !== page) await pg.close();
+      await page.getByRole("button", { name: "ساختن سالاد تازه" }).click();
+    });
+
+    await step("سالاد بار: «برگشت» مرورگر از صفحهٔ درگاه → سفارش پرداخت‌نشده با دکمهٔ پرداخت نشان داده می‌شود", async () => {
+      await saladToGateway(page);
+      await page.goBack();
+      await page.waitForURL((u) => u.pathname === "/salad-bar");
+      await page.reload();
+      await page.locator(".app-modal h3", { hasText: /پرداخت انجام نشد|پرداخت در حال بررسی/ }).waitFor();
+      assert.equal(await page.getByRole("button", { name: /در حال انتقال/ }).count(), 0);
+      const doc = await lastSaladOrder();
+      assert.equal((await page.locator(".sb-result-no").textContent())?.trim(), doc?.orderNo);
+      await page.keyboard.press("Escape");
     });
 
     await step("هیچ خطای کنسول / hydration در مرورگر", async () => {

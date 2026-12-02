@@ -261,7 +261,7 @@ find, because it shows up as a blank render, a hydration crash or a phone-only v
    18 Strict Mode mounts → cleans up → remounts once in `next dev`; without the reset the chat
    panel silently never rebuilds. It only breaks in `npm run dev`, never in a production build, so
    you will not catch it in a build check.
-4. **Keep SVG ids namespaced per-SVG in `lib/salad-art.ts` (`nsid()`).** Duplicate `id`s resolve to
+4. **Keep SVG ids namespaced per-SVG in `lib/salad-art.ts` (`nsid()` + `withIds()`, a hash of the SVG's own content — never a counter, which differs between server and browser and breaks hydration).** Duplicate `id`s resolve to
    the first occurrence **document-wide**, so a hidden SVG earlier in the page will hijack the
    gradients and filters of every later copy and the ingredient renders washed out or blurred.
 5. **Do not add `align-items: start` to `.sb-shell`.** It shrinks `.sb-aside` to the height of its
@@ -327,9 +327,17 @@ find, because it shows up as a blank render, a hydration crash or a phone-only v
   with `kind: "salad"` and a `salads` array (ingredients, grams, sauces, bowl size, macros), and
   are served by `lib/salad-order-server.ts` to the admin's «سالاد بار» tab. The shop order lists
   deliberately exclude them (`SHOP_ONLY` in `lib/order-server.ts`), because their `items` array is
-  empty and the shop UI would render them blank. They still also open a WhatsApp message, since
-  that is how the owner actually watches for orders — the POST happens first, and if it fails the
-  WhatsApp tab does not open.
+  empty and the shop UI would render them blank. Payment is the shop's own hardened path, not a
+  copy: `placeSaladOrder` (`POST /api/salad-orders`) takes `pay: "online" | "cod" | "wallet"` plus
+  `useWallet`, creates the order, debits the wallet share, and for online calls the shared
+  `requestZarinpalForOrder` (so `payAttempts`, `settleAqpAttempt`, recheck and the callback
+  invariants all apply unchanged). The gateway callback sends `kind: "salad"` orders back to
+  `/salad-bar?order=…&t=…&pay=…`, and the page re-reads the order from
+  `GET /api/salad-orders/[no]` — the query string never decides "paid". Retry is
+  `POST /api/salad-orders/[no]/pay`; online and wallet need login, which happens in a modal on the
+  same page and then continues straight to the gateway. Pay-at-shop (`cod`) orders still open a
+  WhatsApp message, since that is how the owner actually watches for those. Covered by
+  `tests/salad-payment.test.ts` and the salad scenarios in `tests/e2e/payment.e2e.ts`.
 - **Salad ingredient photos are a read-time fallback, not stored data.** `defaultSaladPhoto(id)` in
   `lib/salad.ts` maps an ingredient id to `public/assets/img/salad/<id>.webp` (background already
   removed), and `toIngredient` in `lib/salad-catalog-server.ts` uses it whenever the DB `image` is empty —
