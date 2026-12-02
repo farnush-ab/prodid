@@ -314,7 +314,7 @@ export async function createOrder(
 
 /* سفارش‌های سالاد در همین مجموعه‌اند ولی items خالی دارند و شکلشان با
    سفارش فروشگاه فرق می‌کند، پس از این فهرست‌ها کنار گذاشته می‌شوند؛
-   تب «سالاد بار» در پنل با listSaladOrders آن‌ها را می‌خواند. */
+   تب «پروفیت» در پنل با listSaladOrders آن‌ها را می‌خواند. */
 const SHOP_ONLY = { kind: { $ne: "salad" } } as const;
 
 export async function listAllOrders(limit = 200) {

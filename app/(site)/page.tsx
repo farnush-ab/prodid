@@ -88,7 +88,7 @@ export default function HomePage() {
         </div>
       </section>
 
-      {/* دعوت به سالاد بار */}
+      {/* دعوت به پروفیت */}
       <SaladTeaser />
 
       {/* پرفروش‌ها */}

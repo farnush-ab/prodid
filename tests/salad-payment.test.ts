@@ -1,5 +1,5 @@
 /* ---------------------------------------------------------
-   تست‌های پرداخت سفارش سالاد بار
+   تست‌های پرداخت سفارش پروفیت
 
    همان مسیر واقعی سرور (salad-order-server → order-server → درگاه) روی
    MongoDB درون‌حافظه‌ای و درگاه ساختگی (tests/helpers/mock-gateway).
@@ -147,7 +147,7 @@ describe("پرداخت آنلاین سالاد", () => {
     assert.equal(r.order.total, expectedTotal("pickup"));
   });
 
-  test("پرداخت موفق: بازگشت به صفحهٔ سالاد بار با نتیجه، سفارش پرداخت‌شده با کد رهگیری", async () => {
+  test("پرداخت موفق: بازگشت به صفحهٔ پروفیت با نتیجه، سفارش پرداخت‌شده با کد رهگیری", async () => {
     const user = await makeUser();
     const r = await so.placeSaladOrder(input(user.phone), user, APP);
     const transid = transidFromUrl(r.paymentUrl);

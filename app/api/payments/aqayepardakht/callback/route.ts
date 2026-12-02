@@ -71,7 +71,7 @@ async function handle(req: Request) {
   try {
     const { order, paid, pending } = await finalizeAqayepardakhtOrder({ transid, invoiceId, status, trackingNumber });
     if (order.kind === "salad") {
-      // سفارش سالاد بار: برگشت به همان صفحه که نتیجه را از سرور می‌خواند
+      // سفارش پروفیت: برگشت به همان صفحه که نتیجه را از سرور می‌خواند
       const sq = new URLSearchParams({ order: order.orderNo, pay: paid ? "ok" : pending ? "pending" : "failed" });
       if (order.viewToken) sq.set("t", order.viewToken);
       return redirect(req, `/salad-bar?${sq.toString()}`);

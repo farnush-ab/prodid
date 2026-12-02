@@ -51,7 +51,7 @@ const NAV: NavGroup[] = [
     label: "فروشگاه",
     items: [
       { id: "products", label: "محصولات", icon: "box" },
-      { id: "salad-catalog", label: "مواد سالاد بار", icon: "leaf" },
+      { id: "salad-catalog", label: "مواد پروفیت", icon: "leaf" },
       { id: "categories", label: "دسته‌بندی‌ها", icon: "store" },
     ],
   },
