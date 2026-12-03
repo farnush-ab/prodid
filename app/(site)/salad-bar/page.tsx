@@ -645,7 +645,7 @@ export default function SaladBarPage() {
 
   return (
     <>
-      <div className="sb-dark">
+      <div className="sb-fresh">
       <section className="sb-hero">
         <div className="container">
           <span className="sb-eyebrow">پروفیت · منوی امروز</span>

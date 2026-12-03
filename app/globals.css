@@ -3212,91 +3212,87 @@ body.sb-page .toast { bottom: calc(var(--bottomnav-h) + 78px); }
 .order-card .o-kind svg { width: 14px; height: 14px; }
 
 /* =========================================================
-   پروفیت — طرح تیره و «منو اول» (.sb-dark / .sb-dish)
+   پروفیت — طرح «منو اول» با تم روشن و تازه (.sb-fresh / .sb-dish)
    صفحه با منوی سالادهای آماده باز می‌شود و سازنده پایین‌تر می‌آید.
-   تم تیره فقط با بازتعریف توکن‌ها روی .sb-dark ساخته شده تا بخش
-   سازنده و سبد بدون بازنویسی قواعد خودشان تیره شوند؛ مودال‌ها عمداً
-   بیرون این لفاف‌اند و روشن می‌مانند. نارنجی برند در این صفحه جایش را
-   به سبز لیمویی می‌دهد (پرو + فیت = تازه و پرانرژی).
+   رنگ‌ها فقط با بازتعریف توکن‌ها روی .sb-fresh عوض می‌شوند تا بخش
+   سازنده و سبد بدون بازنویسی قواعد خودشان هم‌رنگ شوند؛ مودال‌ها بیرون
+   این لفاف‌اند و دست نمی‌خورند. نارنجی برند در این صفحه جایش را به سبز
+   لیمویی می‌دهد (پرو + فیت = تازه و پرانرژی).
    ========================================================= */
-body.sb-page { background: #111410; }
-.sb-dark {
-  --lime: #b9e35a;
-  --lime-solid: #a5d23d;
-  --lime-ink: #16200a;
-  --lime-tint: rgba(185, 227, 90, 0.11);
-  --lime-border: rgba(185, 227, 90, 0.38);
+body.sb-page { background: #f4f7ee; }
+.sb-fresh {
+  --lime: #437a10;          /* سبز تیره برای متن روی زمینهٔ روشن (کنتراست ≥ ۵) */
+  --lime-solid: #a5d23d;    /* سبز لیمویی توپر برای دکمه، با متن تیره */
+  --lime-ink: #1c2a0a;
+  --lime-tint: #eef6de;
+  --lime-border: #cfe4a8;
 
-  --bg: #111410;
-  --bg-soft: #1b1f19;
-  --surface: #171a15;
-  --ink: #eef0e6;
-  --ink-2: #a2a895;
-  --line: #2b3027;
+  --bg: #f4f7ee;
+  --bg-soft: #edf2e4;
+  --surface: #ffffff;
+  --ink: #1f2a17;
+  --ink-2: #6a7560;
+  --line: #e0e7d4;
 
   --brand-orange-deep: var(--lime);
   --brand-orange-solid: var(--lime-solid);
   --brand-orange-light: var(--lime);
   --brand-orange-tint: var(--lime-tint);
-  --brand-orange-bevel: #8fbb2c;
-  --brand-orange: var(--lime);
+  --brand-orange-bevel: #93c02e;
+  --brand-orange: var(--lime-solid);
   --wine: var(--lime);
   --wine-tint: var(--lime-tint);
   --wine-border: var(--lime-border);
   --gold-soft: var(--lime-border);
-  --sage: #8fa57d;
-  --sage-tint: rgba(143, 165, 125, 0.16);
-  --brand-green-tint: rgba(63, 164, 48, 0.16);
-  --brand-green-border: rgba(63, 164, 48, 0.4);
-  --brand-green-deep: #7fd16f;
-  --shadow: 0 4px 18px rgba(0, 0, 0, 0.35);
-  --shadow-lg: 0 18px 44px rgba(0, 0, 0, 0.5);
+  --shadow: 0 3px 14px rgba(40, 60, 20, 0.06);
 
   background:
-    radial-gradient(900px 520px at 85% -120px, rgba(185, 227, 90, 0.09), transparent 70%),
-    radial-gradient(700px 420px at 0% 30%, rgba(233, 118, 10, 0.05), transparent 70%),
+    radial-gradient(900px 480px at 85% -140px, rgba(165, 210, 61, 0.22), transparent 70%),
+    radial-gradient(700px 420px at 0% 18%, rgba(244, 162, 78, 0.1), transparent 70%),
     var(--bg);
   color: var(--ink);
 }
-.sb-dark ::selection { background: var(--lime); color: var(--lime-ink); }
-.sb-dark .btn-primary { background: var(--lime-solid); color: var(--lime-ink); font-weight: 800; }
-.sb-dark .btn-primary:hover { background: var(--lime); }
-.sb-dark .btn-primary:disabled { background: #2f3629; color: #79806e; }
-.sb-dark input:focus, .sb-dark select:focus, .sb-dark textarea:focus { box-shadow: 0 0 0 3px rgba(185, 227, 90, 0.16); }
-.sb-dark .sb-cat em { color: var(--lime-ink); }
+.sb-fresh .btn-primary { background: var(--lime-solid); color: var(--lime-ink); font-weight: 800; }
+.sb-fresh .btn-primary:hover { background: #b4dd52; }
+.sb-fresh .btn-primary:disabled { background: #e3e8da; color: #98a08c; }
+.sb-fresh input:focus, .sb-fresh select:focus, .sb-fresh textarea:focus { box-shadow: 0 0 0 3px rgba(165, 210, 61, 0.25); }
+.sb-fresh .sb-cat em { color: var(--lime-ink); }
 
-/* هیرو: سنگ تیره با درخشش سبز، دیگر جدا از بقیهٔ صفحه نیست */
-.sb-dark .sb-hero { background: transparent; }
-.sb-dark .sb-hero .container { padding-block: 26px 8px; }
-.sb-dark .sb-eyebrow { border-color: var(--lime-border); }
-.sb-dark .sb-marks span { background: rgba(238, 240, 230, 0.05); border-color: rgba(238, 240, 230, 0.1); }
+/* هیرو: دیگر بلوک قهوه‌ای جدا نیست، روی همان زمینهٔ روشن صفحه می‌نشیند */
+.sb-fresh .sb-hero { background: transparent; color: var(--ink); }
+.sb-fresh .sb-hero .container { padding-block: 24px 8px; }
+.sb-fresh .sb-hero h1 { color: var(--ink); }
+.sb-fresh .sb-hero h1 em { color: var(--lime); }
+.sb-fresh .sb-hero p { color: var(--ink-2); }
+.sb-fresh .sb-eyebrow { color: var(--lime); border-color: var(--lime-border); background: #fff; }
+.sb-fresh .sb-marks span { background: #fff; border-color: var(--line); color: var(--ink); }
+.sb-fresh .sb-marks .ico { color: var(--lime); }
 
 /* ---------- منو ---------- */
-.sb-dark .sb-hero .sb-menu { display: grid; gap: 16px; padding-block: 18px 4px; }
-@media (min-width: 700px) { .sb-dark .sb-hero .sb-menu { grid-template-columns: repeat(2, 1fr); } }
-@media (min-width: 1060px) { .sb-dark .sb-hero .sb-menu { grid-template-columns: repeat(3, 1fr); gap: 20px; } }
+.sb-fresh .sb-hero .sb-menu { display: grid; gap: 16px; padding-block: 18px 4px; }
+@media (min-width: 700px) { .sb-fresh .sb-hero .sb-menu { grid-template-columns: repeat(2, 1fr); } }
+@media (min-width: 1060px) { .sb-fresh .sb-hero .sb-menu { grid-template-columns: repeat(3, 1fr); gap: 20px; } }
 .sb-dish {
   display: flex; flex-direction: column; min-width: 0;
-  background: linear-gradient(180deg, #1d2219, #161913);
-  border: 1px solid rgba(238, 240, 230, 0.07); border-radius: 22px; overflow: hidden;
-  box-shadow: 0 14px 34px rgba(0, 0, 0, 0.38);
-  transition: transform 0.25s var(--ease), border-color 0.25s var(--ease);
+  background: #fff; border: 1px solid var(--line); border-radius: 22px; overflow: hidden;
+  box-shadow: 0 10px 28px rgba(40, 60, 20, 0.08);
+  transition: transform 0.25s var(--ease), box-shadow 0.25s var(--ease), border-color 0.25s var(--ease);
 }
-.sb-dish:hover { transform: translateY(-3px); border-color: var(--lime-border); }
+.sb-dish:hover { transform: translateY(-3px); border-color: var(--lime-border); box-shadow: 0 16px 34px rgba(40, 60, 20, 0.13); }
 .sb-dish.off { opacity: 0.55; }
 .sb-dish-art {
-  position: relative; height: 210px; display: grid; place-items: center; overflow: hidden;
+  position: relative; height: 200px; display: grid; place-items: center; overflow: hidden;
   background:
-    radial-gradient(60% 70% at 50% 58%, rgba(185, 227, 90, 0.2), transparent 70%),
-    radial-gradient(120% 90% at 50% 0%, #2a3123, #151812 78%);
+    radial-gradient(58% 66% at 50% 56%, rgba(165, 210, 61, 0.3), transparent 72%),
+    radial-gradient(120% 90% at 50% 0%, #fbfdf6, #e9f1dc 80%);
 }
-/* خط سنگی کم‌رنگ زیر کاسه، تا طرح برداری روی میز بنشیند نه در هوا */
+/* سایهٔ نرم زیر کاسه، تا طرح برداری روی میز بنشیند نه در هوا */
 .sb-dish-art::after {
-  content: ""; position: absolute; inset-inline: 18%; bottom: 20px; height: 18px; border-radius: 50%;
-  background: radial-gradient(closest-side, rgba(0, 0, 0, 0.55), transparent);
+  content: ""; position: absolute; inset-inline: 22%; bottom: 18px; height: 16px; border-radius: 50%;
+  background: radial-gradient(closest-side, rgba(40, 60, 20, 0.22), transparent);
 }
-.sb-dish-bowl { position: relative; z-index: 1; width: 186px; height: 186px; display: block; transition: transform 0.5s var(--ease); }
-.sb-dish-bowl svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 16px 22px rgba(0, 0, 0, 0.45)); }
+.sb-dish-bowl { position: relative; z-index: 1; width: 176px; height: 176px; display: block; transition: transform 0.5s var(--ease); }
+.sb-dish-bowl svg { width: 100%; height: 100%; display: block; filter: drop-shadow(0 12px 16px rgba(40, 60, 20, 0.18)); }
 .sb-dish:hover .sb-dish-bowl { transform: rotate(-6deg) scale(1.04); }
 .sb-dish-photo { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; transition: transform 0.6s var(--ease); }
 .sb-dish:hover .sb-dish-photo { transform: scale(1.04); }
@@ -3304,38 +3300,37 @@ body.sb-page { background: #111410; }
 .sb-dish-badge {
   position: absolute; top: 12px; inset-inline-start: 12px; z-index: 2;
   background: var(--lime-solid); color: var(--lime-ink); font-size: 0.72rem; font-weight: 800;
-  border-radius: 999px; padding: 3px 11px; box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+  border-radius: 999px; padding: 3px 11px; box-shadow: 0 3px 10px rgba(40, 60, 20, 0.15);
 }
 .sb-dish-pro {
   position: absolute; bottom: 12px; inset-inline-end: 12px; z-index: 2;
   display: grid; justify-items: center; line-height: 1.1; padding: 8px 10px 7px; border-radius: 16px;
-  background: rgba(17, 20, 16, 0.78); backdrop-filter: blur(6px); border: 1px solid var(--lime-border);
+  background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(6px); border: 1px solid var(--lime-border);
+  box-shadow: 0 4px 12px rgba(40, 60, 20, 0.1);
 }
-.sb-dish-pro b { font-size: 1.55rem; font-weight: 900; color: var(--lime); }
+.sb-dish-pro b { font-size: 1.5rem; font-weight: 900; color: var(--lime); }
 .sb-dish-pro small { font-size: 0.64rem; font-weight: 700; color: var(--ink-2); }
 .sb-dish-body { display: flex; flex-direction: column; flex: 1; gap: 6px; padding: 14px 16px 16px; }
-.sb-dish-body h2 { font-size: 1.22rem; font-weight: 900; line-height: 1.45; color: #fff; }
-.sb-dish-desc { font-size: 0.85rem; color: var(--ink); opacity: 0.86; line-height: 1.75; }
+.sb-dish-body h2 { font-size: 1.2rem; font-weight: 900; line-height: 1.45; color: var(--ink); }
+.sb-dish-desc { font-size: 0.85rem; color: var(--ink); opacity: 0.82; line-height: 1.75; }
 .sb-dish-ings { font-size: 0.74rem; color: var(--ink-2); line-height: 1.8; }
 .sb-dish-meta { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
 .sb-dish-meta span {
-  font-size: 0.72rem; color: var(--ink-2); border: 1px solid var(--line); border-radius: 999px; padding: 2px 10px;
+  font-size: 0.72rem; color: var(--ink-2); background: var(--bg-soft); border-radius: 999px; padding: 2px 10px;
 }
 .sb-dish-meta b { color: var(--ink); font-weight: 800; }
-.sb-dish-foot {
-  display: grid; gap: 10px; margin-top: auto; padding-top: 12px; border-top: 1px dashed var(--line);
-}
-.sb-dish-price { font-size: 1.12rem; font-weight: 900; color: #fff; white-space: nowrap; }
+.sb-dish-foot { display: grid; gap: 10px; margin-top: auto; padding-top: 12px; border-top: 1px dashed var(--line); }
+.sb-dish-price { font-size: 1.12rem; font-weight: 900; color: var(--ink); white-space: nowrap; }
 .sb-dish-acts { display: grid; grid-template-columns: 1.5fr 1fr; gap: 8px; }
 .sb-dish-go, .sb-dish-edit {
   min-height: 44px; padding: 0 16px; border-radius: 13px; font-size: 0.86rem; font-weight: 800; white-space: nowrap;
-  transition: background 0.2s var(--ease), border-color 0.2s var(--ease), transform 0.15s var(--ease);
+  transition: background 0.2s var(--ease), border-color 0.2s var(--ease), color 0.2s var(--ease), transform 0.15s var(--ease);
 }
 .sb-dish-go { background: var(--lime-solid); color: var(--lime-ink); }
-.sb-dish-go:hover { background: var(--lime); }
+.sb-dish-go:hover { background: #b4dd52; }
 .sb-dish-go:active, .sb-dish-edit:active { transform: scale(0.97); }
-.sb-dish-go:disabled { background: #2f3629; color: #79806e; cursor: default; }
-.sb-dish-edit { border: 1.5px solid rgba(238, 240, 230, 0.18); color: var(--ink); background: transparent; }
+.sb-dish-go:disabled { background: #e3e8da; color: #98a08c; cursor: default; }
+.sb-dish-edit { border: 1.5px solid var(--line); color: var(--ink); background: #fff; }
 .sb-dish-edit:hover { border-color: var(--lime-border); color: var(--lime); }
 .sb-dish-go:focus-visible, .sb-dish-edit:focus-visible { outline: 2px solid var(--lime); outline-offset: 2px; }
 
@@ -3344,36 +3339,37 @@ body.sb-page { background: #111410; }
   margin-block: 22px 4px; padding: 16px 18px !important; border-radius: 18px;
   border: 1px dashed var(--lime-border); background: var(--lime-tint);
 }
-.sb-build-cta b { display: block; font-size: 1rem; font-weight: 900; color: #fff; }
+.sb-build-cta b { display: block; font-size: 1rem; font-weight: 900; color: var(--ink); }
 .sb-build-cta span { display: block; font-size: 0.8rem; color: var(--ink-2); line-height: 1.7; max-width: 52ch; }
 @media (max-width: 699px) { .sb-build-cta { margin-inline: 20px; } }
 
-/* ---------- سازنده در تم تیره: جاهایی که رنگ ثابت داشتند ---------- */
-.sb-dark .sb-rail { background: rgba(17, 20, 16, 0.94); }
-.sb-dark .sb-rail-bowl, .sb-dark .sb-bowl-art { filter: drop-shadow(0 14px 22px rgba(0, 0, 0, 0.5)); }
-.sb-dark .sb-stage {
-  background: radial-gradient(116% 96% at 50% 16%, #2a3024 0%, var(--bg-soft) 70%, #141712 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), inset 0 -9px 16px rgba(0, 0, 0, 0.25);
+/* ---------- سازنده در تم روشن: جاهایی که رنگ کرم ثابت داشتند ---------- */
+.sb-fresh .sb-rail { background: rgba(244, 247, 238, 0.95); }
+.sb-fresh .sb-stage {
+  background: radial-gradient(116% 96% at 50% 16%, #ffffff 0%, var(--bg-soft) 72%, #e2ead5 100%);
+  box-shadow: inset 0 1px 0 #fff, inset 0 -9px 16px rgba(40, 60, 20, 0.05), 0 1px 2px rgba(40, 60, 20, 0.05);
 }
-.sb-dark .sb-ing.on .sb-stage {
-  background: radial-gradient(116% 96% at 50% 16%, #3a4a22 0%, #232c19 72%, #171c12 100%);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 0 0 2px var(--lime-solid);
+.sb-fresh .sb-ing.on .sb-stage {
+  background: radial-gradient(116% 96% at 50% 16%, #ffffff 0%, #eaf5d4 72%, #d9ebb8 100%);
+  box-shadow: inset 0 1px 0 #fff, 0 0 0 2px var(--lime-solid);
 }
-.sb-dark .sb-flag { background: rgba(17, 20, 16, 0.85); }
-.sb-dark .sb-dchip.on { color: #cfe0bd; }
-.sb-dark .sb-sideseg button.on small { color: var(--lime); }
-.sb-dark .sb-sauce.on, .sb-dark .sb-way.on, .sb-dark .sb-size.on { box-shadow: 0 0 0 3px rgba(185, 227, 90, 0.12); }
-.sb-dark .sb-alert.warn { background: rgba(217, 154, 43, 0.12); border-color: rgba(217, 154, 43, 0.35); color: #e8c475; }
-.sb-dark .sb-alert.info { background: var(--sage-tint); border-color: rgba(143, 165, 125, 0.35); color: #c7d4bb; }
-.sb-dark .sb-card-top { background: radial-gradient(120% 80% at 50% 0%, #263021 0%, #1b2018 55%, var(--bg-soft) 100%); }
-.sb-dark .sb-cap.over { color: #e8c475; }
-.sb-dark .sb-chip s { border-color: rgba(255, 255, 255, 0.18); }
-.sb-dark .sb-chip button { background: rgba(255, 255, 255, 0.08); }
-.sb-dark .sb-bottom {
-  background: rgba(17, 20, 16, 0.96); box-shadow: 0 -6px 20px rgba(0, 0, 0, 0.4);
-  transition: transform 0.3s var(--ease), opacity 0.3s var(--ease);
+.sb-fresh .sb-card-top { background: radial-gradient(120% 80% at 50% 0%, #ffffff 0%, #f5f9ee 48%, var(--bg-soft) 100%); }
+.sb-fresh .sb-bottom { background: rgba(255, 255, 255, 0.97); transition: transform 0.3s var(--ease), opacity 0.3s var(--ease); }
+.sb-fresh .sb-bottom.off { transform: translateY(130%); opacity: 0; pointer-events: none; }
+.sb-fresh .sb-qpill { background: #26331c; }
+.sb-fresh .sb-sauce.on, .sb-fresh .sb-way.on, .sb-fresh .sb-size.on { box-shadow: 0 0 0 3px rgba(165, 210, 61, 0.2); }
+
+/* عکس مواد: قبلاً کل کاشی مربعی را پر می‌کرد و روی گوشی هر کاشی نصف عرض
+   صفحه بود. حالا کاشی کوتاه‌تر است، عکس کوچک‌تر وسطش می‌نشیند و در هر
+   ردیف کاشی بیشتری جا می‌شود. */
+@media (min-width: 560px) { .sb-fresh .sb-ings { grid-template-columns: repeat(3, 1fr); } }
+@media (min-width: 760px) { .sb-fresh .sb-ings { grid-template-columns: repeat(4, 1fr); } }
+@media (min-width: 1000px) { .sb-fresh .sb-ings { grid-template-columns: repeat(3, 1fr); } }
+@media (min-width: 1180px) { .sb-fresh .sb-ings { grid-template-columns: repeat(4, 1fr); } }
+.sb-fresh .sb-stage { aspect-ratio: 5 / 4; border-radius: 16px; }
+.sb-fresh .sb-art { width: 58%; height: 58%; }
+.sb-fresh .sb-art-photo { width: 62%; height: 62%; }
+@media (max-width: 559px) {
+  .sb-fresh .sb-stage { aspect-ratio: 3 / 2; }
+  .sb-fresh .sb-art, .sb-fresh .sb-art-photo { width: 64%; height: 64%; }
 }
-.sb-dark .sb-bottom.off { transform: translateY(130%); opacity: 0; pointer-events: none; }
-.sb-dark .sb-qpill { background: #2c3426; box-shadow: 0 5px 14px rgba(0, 0, 0, 0.4), 0 0 0 3.5px var(--surface); }
-.sb-dark .pay-option b { color: var(--ink); }
-.sb-dark .soon-chip { background: #2b3027; color: var(--ink-2); }
