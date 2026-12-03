@@ -285,90 +285,92 @@ label { font-weight: 500; font-size: 0.9rem; display: block; margin-bottom: 8px;
 @media (min-width: 768px) { .bottom-nav { display: none; } }
 
 /* ---------- هیرو ---------- */
+/* هیروی ویدیویی سرتاسری (.vhero): هم صفحهٔ اصلی و هم پروفیت.
+   ویدیو دیگر داخل یک کارت گرد نیست؛ لبه‌به‌لبهٔ صفحه است.
+   - موبایل: ویدیو با عرض کامل بالای هیرو، پایینش در رنگ زمینه محو می‌شود
+     و متن زیرش می‌آید (روی گوشی متن روی ویدیو، صورت سرآشپز را می‌پوشاند).
+   - دسکتاپ: ویدیو کل هیرو را پر می‌کند و متن در سمت راست روی سایهٔ تیره
+     می‌نشیند؛ سرآشپز وسط تصویر دیده می‌ماند. */
 .hero {
-  background:
-    radial-gradient(900px 420px at 12% -10%, rgba(217, 102, 10, 0.14), transparent 60%),
-    radial-gradient(760px 400px at 95% 115%, rgba(217, 102, 10, 0.12), transparent 55%),
-    linear-gradient(165deg, var(--espresso-900), var(--espresso-950));
+  --vhero-bg: #120e0a;
+  background: var(--vhero-bg);
   color: var(--on-dark);
-  padding: 40px 0 60px;
   overflow: hidden;
   position: relative;
 }
 .hero::after {
   content: "";
-  position: absolute; inset-inline: 0; bottom: 0;
+  position: absolute; inset-inline: 0; bottom: 0; z-index: 3;
   height: 1px;
   background: linear-gradient(90deg, transparent, rgba(217, 102, 10, 0.6), transparent);
 }
-/* ویدیوی هیرو */
-.hero-media {
-  max-width: 880px;
-  margin: 0 auto;
-  border-radius: 22px;
-  overflow: hidden;
-  position: relative;
-  border: 1px solid rgba(217, 102, 10, 0.45);
-  box-shadow: 0 28px 60px rgba(0, 0, 0, 0.5);
-  background: #000;
+.vhero-media { position: relative; aspect-ratio: 4 / 3; max-height: 62svh; width: 100%; overflow: hidden; background: #000; }
+.vhero-media video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.vhero-media::after {
+  content: ""; position: absolute; inset: 0; pointer-events: none;
+  background: linear-gradient(180deg, rgba(18, 14, 10, 0) 52%, rgba(18, 14, 10, 0.75) 82%, var(--vhero-bg) 100%);
 }
-.hero-media video { width: 100%; display: block; }
-.hero-media::after {
-  content: "";
-  position: absolute; inset: 0;
-  border-radius: 22px;
-  box-shadow: inset 0 0 0 1px rgba(239, 231, 216, 0.1);
-  pointer-events: none;
-}
+.vhero-in { position: relative; z-index: 2; margin-top: -44px; padding-bottom: 44px; }
 
-/* متن هیرو: زیر ویدیو، وسط‌چین */
-.hero-copy {
-  max-width: 680px;
-  margin: 36px auto 0;
-  text-align: center;
-}
+/* متن هیرو */
+.hero-copy { max-width: 680px; margin: 0 auto; text-align: center; }
 
 .hero-kicker {
   display: inline-flex; align-items: center; justify-content: center; gap: 10px;
   color: var(--brand-orange-light);
   font-size: 0.8rem; font-weight: 500;
   letter-spacing: 0.06em;
-  margin-bottom: 18px;
+  margin-bottom: 14px;
 }
 .hero-kicker::before, .hero-kicker::after {
   content: ""; width: 34px; height: 1px; background: var(--brand-orange-light); opacity: 0.7;
 }
 
 .hero h1 {
-  font-size: clamp(2.1rem, 6vw, 3.4rem);
+  font-size: clamp(2rem, 6vw, 3.4rem);
   font-weight: 900;
   line-height: 1.45;
   margin-bottom: 8px;
   color: #f7f1e4;
+  text-wrap: balance;
 }
 .hero h1 .accent { color: var(--brand-orange-light); }
-.hero-rule { width: 76px; height: 3px; background: linear-gradient(90deg, var(--brand-orange), var(--brand-green)); margin: 16px auto 18px; border-radius: 2px; }
+.hero-rule { width: 76px; height: 3px; background: linear-gradient(90deg, var(--brand-orange), var(--brand-green)); margin: 14px auto 16px; border-radius: 2px; }
 .hero p {
-  color: rgba(239, 231, 216, 0.68);
+  color: rgba(239, 231, 216, 0.78);
   font-size: 1.02rem;
   max-width: 520px;
-  margin: 0 auto 28px;
+  margin: 0 auto 26px;
   font-weight: 300;
 }
-.hero-ctas { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-bottom: 30px; }
+.hero-ctas { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-bottom: 26px; }
 
 .hero-marks { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 26px; }
 .hero-mark {
   display: flex; align-items: center; gap: 9px;
-  color: rgba(239, 231, 216, 0.75);
+  color: rgba(239, 231, 216, 0.8);
   font-size: 0.82rem;
 }
 .hero-mark .ico { width: 18px; height: 18px; color: var(--brand-orange-light); }
 
-@media (min-width: 920px) {
-  .hero { padding: 72px 0 84px; }
-  .hero-copy { margin-top: 44px; }
+@media (min-width: 860px) {
+  .vhero { display: flex; align-items: center; min-height: clamp(520px, calc(100svh - 120px), 760px); }
+  .vhero-media { position: absolute; inset: 0; aspect-ratio: auto; max-height: none; height: 100%; }
+  /* سایهٔ تیره از راست (جای متن) تا وسط؛ و کمی از پایین */
+  .vhero-media::after {
+    background:
+      linear-gradient(to left, rgba(18, 14, 10, 0.94) 0%, rgba(18, 14, 10, 0.78) 30%, rgba(18, 14, 10, 0.18) 58%, rgba(18, 14, 10, 0) 72%),
+      linear-gradient(0deg, rgba(18, 14, 10, 0.55) 0%, rgba(18, 14, 10, 0) 30%);
+  }
+  .vhero-in { margin-top: 0; padding-block: 64px; width: 100%; }
+  .vhero .hero-copy { max-width: 470px; margin: 0; text-align: right; }
+  .vhero .hero-kicker::after { display: none; }
+  .vhero .hero-rule { margin-inline: 0; }
+  .vhero p { margin-inline: 0; }
+  .vhero .hero-ctas, .vhero .hero-marks { justify-content: flex-start; }
+  .vhero .hero-marks { flex-direction: column; gap: 9px; }
 }
+@media (min-width: 1280px) { .vhero .hero-copy { max-width: 520px; } }
 
 /* ---------- بخش‌ها ---------- */
 .section { padding-block: 56px 12px; }
@@ -1596,8 +1598,6 @@ label { font-weight: 500; font-size: 0.9rem; display: block; margin-bottom: 8px;
 }
 .reveal.in { opacity: 1; transform: perspective(900px) none; }
 
-/* هیرو: قاب ویدیو با عمق */
-.hero-media.tilt:hover { box-shadow: 0 36px 80px rgba(0, 0, 0, 0.55); }
 
 @media (prefers-reduced-motion: reduce) {
   .tilt::before { display: none; }
@@ -2312,33 +2312,13 @@ button.adm-metric:hover::after { opacity: 0.75; transform: rotate(45deg) transla
    می‌کند. همه کلاس‌ها با sb- شروع می‌شوند تا با بقیه سایت قاطی نشود.
    ========================================================= */
 
-/* ---------- هیرو ---------- */
-.sb-hero {
-  background: linear-gradient(170deg, var(--espresso-900), var(--espresso-800) 62%, #2d251c);
-  color: var(--on-dark);
-  position: relative;
-  overflow: hidden;
-}
-.sb-hero .container { padding-block: 26px 30px; position: relative; z-index: 2; }
+/* ---------- بخش منو (زیر هیروی ویدیویی) ---------- */
+.sb-hero { position: relative; }
 .sb-eyebrow {
   display: inline-block; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.1em;
-  color: var(--brand-orange-light); border: 1px solid rgba(244, 162, 78, 0.3);
+  color: var(--brand-orange-deep); border: 1px solid var(--wine-border);
   border-radius: 999px; padding: 3px 12px; margin-bottom: 10px;
 }
-.sb-hero h1 {
-  font-size: 1.62rem; font-weight: 900; line-height: 1.38; letter-spacing: -0.012em;
-  color: #fff; text-wrap: balance;
-}
-.sb-hero h1 em { font-style: normal; color: var(--brand-orange-light); }
-.sb-hero p { color: var(--on-dark-2); font-size: 0.88rem; margin-top: 7px; max-width: 56ch; line-height: 1.85; }
-.sb-marks { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 14px; }
-.sb-marks span {
-  display: inline-flex; align-items: center; gap: 7px;
-  background: rgba(239, 231, 216, 0.08); border: 1px solid rgba(239, 231, 216, 0.14);
-  border-radius: 999px; padding: 5px 13px; font-size: 0.77rem; color: var(--on-dark);
-}
-.sb-marks .ico { width: 15px; height: 15px; color: var(--brand-orange-light); }
-@media (min-width: 900px) { .sb-hero h1 { font-size: 2rem; } }
 
 /* ---------- نوار چسبان کاسه (موبایل) ---------- */
 /* هدر سایت هم sticky با top:0 و z-index:50 است، پس تا پیش از این دقیقا
@@ -3258,15 +3238,22 @@ body.sb-page { background: #f4f7ee; }
 .sb-fresh input:focus, .sb-fresh select:focus, .sb-fresh textarea:focus { box-shadow: 0 0 0 3px rgba(165, 210, 61, 0.25); }
 .sb-fresh .sb-cat em { color: var(--lime-ink); }
 
-/* هیرو: دیگر بلوک قهوه‌ای جدا نیست، روی همان زمینهٔ روشن صفحه می‌نشیند */
+/* بخش منو زیر هیروی ویدیویی، روی همان زمینهٔ روشن صفحه */
 .sb-fresh .sb-hero { background: transparent; color: var(--ink); }
-.sb-fresh .sb-hero .container { padding-block: 24px 8px; }
-.sb-fresh .sb-hero h1 { color: var(--ink); }
-.sb-fresh .sb-hero h1 em { color: var(--lime); }
-.sb-fresh .sb-hero p { color: var(--ink-2); }
+.sb-menu-head { padding-top: 30px; }
 .sb-fresh .sb-eyebrow { color: var(--lime); border-color: var(--lime-border); background: #fff; }
-.sb-fresh .sb-marks span { background: #fff; border-color: var(--line); color: var(--ink); }
-.sb-fresh .sb-marks .ico { color: var(--lime); }
+.sb-menu-head h2 { font-size: 1.45rem; font-weight: 900; line-height: 1.5; color: var(--ink); text-wrap: balance; }
+.sb-menu-head p { font-size: 0.86rem; color: var(--ink-2); line-height: 1.8; margin-top: 4px; max-width: 60ch; }
+@media (min-width: 900px) { .sb-menu-head { padding-top: 42px; } .sb-menu-head h2 { font-size: 1.75rem; } }
+
+.sb-vhero { --vhero-bg: #10150d; }
+.sb-vhero .hero-kicker, .sb-vhero h1 .accent, .sb-vhero .hero-mark .ico { color: #b9e35a; }
+.sb-vhero .hero-kicker::before, .sb-vhero .hero-kicker::after { background: #b9e35a; }
+.sb-vhero .hero-rule { background: linear-gradient(90deg, #a5d23d, #3fa430); }
+.sb-vhero .btn-primary { background: #a5d23d; color: #1c2a0a; font-weight: 800; }
+.sb-vhero .btn-primary:hover { background: #b4dd52; }
+.sb-vhero .btn-outline-light:hover { border-color: #b9e35a; color: #b9e35a; }
+.sb-vhero::after { background: linear-gradient(90deg, transparent, rgba(165, 210, 61, 0.6), transparent); }
 
 /* ---------- منو ---------- */
 .sb-fresh .sb-hero .sb-menu { display: grid; gap: 16px; padding-block: 18px 4px; }

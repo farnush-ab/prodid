@@ -18,6 +18,7 @@ import { faNum } from "@/lib/format";
 import { BRAND } from "@/lib/data";
 import { toast } from "@/lib/toast";
 import { AppModal } from "@/components/AppModal";
+import { HeroVideo } from "@/components/HeroVideo";
 import { useSession } from "next-auth/react";
 import { LoginPanel } from "@/components/LoginPanel";
 import { onPageRestore, recheckPayment } from "@/lib/zarinpal-client";
@@ -646,27 +647,54 @@ export default function SaladBarPage() {
   return (
     <>
       <div className="sb-fresh">
-      <section className="sb-hero">
-        <div className="container">
-          <span className="sb-eyebrow">پروفیت · منوی امروز</span>
-          <h1>
-            سالاد پروتئینی، <em>تازه</em> همین حالا
-          </h1>
-          <p>
-            کاسه‌های پرپروتئین پروفیت با مواد تازهٔ همان روز. یکی را از منو بردار، یا هرچه دلت خواست عوضش کن و سالاد
-            خودت را بساز.
-          </p>
-          <div className="sb-marks">
-            <span>
-              <Icon name="leaf" className="ico" /> {faNum.format(INGS.length)} مادهٔ تازه
-            </span>
-            <span>
-              <Icon name="scale" className="ico" /> کالری و پروتئین دقیق
-            </span>
-            <span>
-              <Icon name="clock" className="ico" /> آماده در ۸ دقیقه
-            </span>
+      <section className="hero vhero sb-vhero">
+        <div className="vhero-media">
+          <HeroVideo name="profit-hero" poster="/assets/img/profit-hero-poster.jpg" />
+        </div>
+        <div className="container vhero-in">
+          <div className="hero-copy">
+            <span className="hero-kicker">پروفیت · سالاد پروتئینی پرودید</span>
+            <h1>
+              سالاد پروتئینی، <span className="accent">تازه</span> همین حالا
+            </h1>
+            <div className="hero-rule"></div>
+            <p>کاسه‌های پرپروتئین با مواد تازهٔ همان روز. از منو بردار، یا سالاد خودت را بساز.</p>
+            <div className="hero-ctas">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => document.getElementById("sb-menu")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+              >
+                <Icon name="bowl" /> منوی امروز
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline-light"
+                onClick={() => document.getElementById("sb-size")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+              >
+                <Icon name="leaf" /> خودت بساز
+              </button>
+            </div>
+            <div className="hero-marks">
+              <span className="hero-mark">
+                <Icon name="leaf" /> {faNum.format(INGS.length)} مادهٔ تازه
+              </span>
+              <span className="hero-mark">
+                <Icon name="scale" /> کالری و پروتئین دقیق
+              </span>
+              <span className="hero-mark">
+                <Icon name="clock" /> آماده در ۸ دقیقه
+              </span>
+            </div>
           </div>
+        </div>
+      </section>
+
+      <section className="sb-hero">
+        <div className="container sb-menu-head">
+          <span className="sb-eyebrow">منوی امروز</span>
+          <h2>یکی را بردار، همین حالا آماده می‌شود</h2>
+          <p>قیمت، کالری و پروتئین هر کاسه دقیق حساب شده؛ با «شخصی‌سازی» هرچه خواستی عوضش کن.</p>
         </div>
 
         {menu.length > 0 && (
