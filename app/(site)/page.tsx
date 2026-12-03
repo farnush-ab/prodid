@@ -27,9 +27,9 @@ export default function HomePage() {
   return (
     <>
       {/* هیرو */}
-      <section className="hero vhero">
+      <section className="hero vhero vhero-side">
         <div className="vhero-media">
-          <HeroVideo name="hero" poster="/assets/img/hero-poster.jpg" />
+          <HeroVideo name="hero" poster="/assets/img/hero-poster.jpg" backdrop />
         </div>
         <div className="container vhero-in">
           <div className="hero-copy">

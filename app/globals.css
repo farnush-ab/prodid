@@ -372,6 +372,30 @@ label { font-weight: 500; font-size: 0.9rem; display: block; margin-bottom: 8px;
 }
 @media (min-width: 1280px) { .vhero .hero-copy { max-width: 520px; } }
 
+/* .vhero-side: ویدیو به سمت چپ صفحه می‌رود تا شخصیتِ فیلم زیر متن نماند.
+   سمت راست (جای متن) نسخهٔ تار و تیرهٔ پوستر است و لبهٔ راست ویدیو آرام در
+   آن محو می‌شود. موبایل همان چیدمان «ویدیو بالا، متن پایین» را دارد. */
+.vhero-backdrop { display: none; }
+@media (min-width: 860px) {
+  .vhero-side .vhero-media { background: var(--vhero-bg); }
+  .vhero-side .vhero-backdrop {
+    display: block; position: absolute; inset: -40px; width: calc(100% + 80px); height: calc(100% + 80px);
+    object-fit: cover; filter: blur(22px) brightness(0.32) saturate(1.1);
+  }
+  .vhero-side .vhero-media video {
+    inset: 0 auto 0 0; width: 70%;
+    object-fit: cover; object-position: 72% 50%;  /* سرآشپز وسط فریم است؛ ۷۲٪ او را به چپ کادر می‌برد */
+    -webkit-mask-image: linear-gradient(to right, #000 0%, #000 72%, transparent 100%);
+    mask-image: linear-gradient(to right, #000 0%, #000 72%, transparent 100%);
+  }
+  .vhero-side .vhero-media::after {
+    background:
+      linear-gradient(to left, rgba(18, 14, 10, 0.82) 0%, rgba(18, 14, 10, 0.6) 26%, rgba(18, 14, 10, 0) 48%),
+      linear-gradient(0deg, rgba(18, 14, 10, 0.5) 0%, rgba(18, 14, 10, 0) 26%);
+  }
+}
+@media (min-width: 1500px) { .vhero-side .vhero-media video { width: 64%; } }
+
 /* ---------- بخش‌ها ---------- */
 .section { padding-block: 56px 12px; }
 @media (min-width: 768px) { .section { padding-block: 84px 16px; } }
