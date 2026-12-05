@@ -18,6 +18,7 @@ import { faNum } from "@/lib/format";
 import { BRAND } from "@/lib/data";
 import { toast } from "@/lib/toast";
 import { AppModal } from "@/components/AppModal";
+import { HeroVideo } from "@/components/HeroVideo";
 import { useSession } from "next-auth/react";
 import { LoginPanel } from "@/components/LoginPanel";
 import { onPageRestore, recheckPayment } from "@/lib/zarinpal-client";
@@ -167,6 +168,46 @@ export default function SaladBarPage() {
   const CATS = saladCat.cats;
   const SIZES = saladCat.sizes;
   const idx = useMemo(() => indexSalad(saladCat), [saladCat]);
+  /* نوار پایین موبایل تا وقتی کاربر منو را می‌بیند و سبدش خالی است پنهان
+     می‌ماند؛ وگرنه «افزودن به سفارش» برای کاسه‌ای که هنوز ندیده روی منو می‌نشیند. */
+  const shellRef = useRef<HTMLElement>(null);
+  const [inBuilder, setInBuilder] = useState(false);
+  useEffect(() => {
+    const el = shellRef.current;
+    if (!el || typeof IntersectionObserver === "undefined") {
+      setInBuilder(true);
+      return;
+    }
+    const io = new IntersectionObserver(([e]) => setInBuilder(e.isIntersecting), { rootMargin: "0px 0px -35% 0px" });
+    io.observe(el);
+    return () => io.disconnect();
+  }, []);
+
+  /* منوی بالای صفحه: قیمت همان چیزی است که سرور حساب می‌کند (مجموع مواد و
+     پایهٔ کاسه)، نه قیمت دستی پیش‌فرض؛ نشان‌ها هم از خود اعداد درمی‌آیند تا
+     ادعایی بی‌پشتوانه روی کارت ننشیند. */
+  const menu = useMemo(() => {
+    const rows = PRESETS.map((p, i) => ({ p, i }))
+      .filter(({ p }) => idx.size[p.size] && Object.keys(p.items).some((id) => idx.ing[id]))
+      .map(({ p, i }) => {
+        const c = saladCalc(p.items, p.sauces, p.size, idx);
+        const names = Object.keys(p.items)
+          .map((id) => idx.ing[id]?.n)
+          .filter(Boolean)
+          .slice(0, 5)
+          .join(" · ");
+        return { p, i, c, names, badge: "" };
+      });
+    const live = rows.filter((r) => r.p.available !== false);
+    if (live.length > 1) {
+      const top = live.reduce((a, b) => (b.c.pro > a.c.pro ? b : a));
+      top.badge = "بیشترین پروتئین";
+      const light = live.reduce((a, b) => (b.c.kcal < a.c.kcal ? b : a));
+      if (!light.badge) light.badge = "سبک‌ترین";
+      if (!live[0].badge) live[0].badge = "پیشنهاد پروفیت";
+    }
+    return rows;
+  }, [PRESETS, idx]);
 
   const [size, setSize] = useState("m");
   const [items, setItems] = useState<Items>({ "kahoo-pich": 2, khiar: 1, goje: 1, morgh: 2, zorrat: 1 });
@@ -322,6 +363,33 @@ export default function SaladBarPage() {
     bump(bowlRef.current, "sb-land", 560);
     toast(`«${p.n}» در کاسه چیده شد — هرچه خواستی عوض کن`);
     document.getElementById("sb-items")?.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
+  /** «همین را بده»: سالاد منو بی‌واسطهٔ سازنده به سفارش می‌رود */
+  function orderPreset(i: number) {
+    const p = PRESETS[i];
+    if (!p || p.available === false || !idx.size[p.size]) return;
+    const clean: Record<string, number> = {};
+    for (const id of Object.keys(p.items)) if (idx.ing[id] && p.items[id] > 0) clean[id] = p.items[id];
+    const sc = p.sauces.filter((x) => idx.sauce[x]);
+    const c = saladCalc(clean, sc, p.size, idx);
+    setCart((prev) => [
+      ...prev,
+      {
+        key: `${Date.now()}-${prev.length}`,
+        name: p.n,
+        size: p.size,
+        items: clean,
+        sauces: sc,
+        sauceSide: true,
+        price: c.price,
+        weight: c.weight,
+        kcal: c.kcal,
+        pro: c.pro,
+      },
+    ]);
+    toast(`«${p.n}» به سفارش اضافه شد`);
+    document.getElementById("sb-cart")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
   function doToss() {
@@ -578,27 +646,122 @@ export default function SaladBarPage() {
 
   return (
     <>
-      <section className="sb-hero">
-        <div className="container">
-          <span className="sb-eyebrow">پروفیت · سالاد تازه و دلخواه</span>
-          <h1>
-            سالادت را <em>خودت</em> بچین
-          </h1>
-          <p>
-            کاسه را انتخاب کن، هر مادهٔ تازه‌ای که دوست داری با مقدار دلخواه اضافه کن و همان لحظه ببین سالادت چه شکلی
-            می‌شود. حضوری در شعبه تحویل بگیر یا بگذار برایت بیاوریم.
-          </p>
-          <div className="sb-marks">
-            <span>
-              <Icon name="leaf" className="ico" /> {faNum.format(INGS.length)} مادهٔ تازه
-            </span>
-            <span>
-              <Icon name="scale" className="ico" /> مقدار هر ماده دست خودت
-            </span>
-            <span>
-              <Icon name="clock" className="ico" /> آماده در ۸ دقیقه
-            </span>
+      <div className="sb-fresh">
+      <section className="hero vhero sb-vhero">
+        <div className="vhero-media">
+          <HeroVideo name="profit-hero" poster="/assets/img/profit-hero-poster.jpg" />
+        </div>
+        <div className="container vhero-in">
+          <div className="hero-copy">
+            <span className="hero-kicker">پروفیت · سالاد پروتئینی پرودید</span>
+            <h1>
+              سالاد پروتئینی، <span className="accent">تازه</span> همین حالا
+            </h1>
+            <div className="hero-rule"></div>
+            <p>کاسه‌های پرپروتئین با مواد تازهٔ همان روز. از منو بردار، یا سالاد خودت را بساز.</p>
+            <div className="hero-ctas">
+              <button
+                type="button"
+                className="btn btn-primary"
+                onClick={() => document.getElementById("sb-menu")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+              >
+                <Icon name="bowl" /> منوی امروز
+              </button>
+              <button
+                type="button"
+                className="btn btn-outline-light"
+                onClick={() => document.getElementById("sb-size")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+              >
+                <Icon name="leaf" /> خودت بساز
+              </button>
+            </div>
+            <div className="hero-marks">
+              <span className="hero-mark">
+                <Icon name="leaf" /> {faNum.format(INGS.length)} مادهٔ تازه
+              </span>
+              <span className="hero-mark">
+                <Icon name="scale" /> کالری و پروتئین دقیق
+              </span>
+              <span className="hero-mark">
+                <Icon name="clock" /> آماده در ۸ دقیقه
+              </span>
+            </div>
           </div>
+        </div>
+      </section>
+
+      <section className="sb-hero">
+        <div className="container sb-menu-head">
+          <span className="sb-eyebrow">منوی امروز</span>
+          <h2>یکی را بردار، همین حالا آماده می‌شود</h2>
+          <p>قیمت، کالری و پروتئین هر کاسه دقیق حساب شده؛ با «شخصی‌سازی» هرچه خواستی عوضش کن.</p>
+        </div>
+
+        {menu.length > 0 && (
+          <div className="container sb-menu" id="sb-menu">
+            {menu.map(({ p, i, c, badge, names }) => {
+              const off = p.available === false;
+              return (
+                <article key={p.id || p.n} className={`sb-dish${off ? " off" : ""}`}>
+                  <div className="sb-dish-art">
+                    {p.image ? (
+                      /* عکس واقعی که ادمین آپلود کرده؛ نبودش یعنی همان طرح برداری */
+                      <img className="sb-dish-photo" src={saladImageSrc(p.image)} alt={p.n} loading="lazy" />
+                    ) : (
+                      <Svg
+                        className="sb-dish-bowl"
+                        html={saladBowlSvg(p.items, p.sauces, c.weight / idx.size[p.size].cap, { simple: true, idx })}
+                      />
+                    )}
+                    {badge && <span className="sb-dish-badge">{badge}</span>}
+                    <span className="sb-dish-pro">
+                      <b>{faNum.format(c.pro)}</b>
+                      <small>گرم پروتئین</small>
+                    </span>
+                  </div>
+                  <div className="sb-dish-body">
+                    <h2>{p.n}</h2>
+                    <p className="sb-dish-desc">{p.d}</p>
+                    {names && <p className="sb-dish-ings">{names}</p>}
+                    <div className="sb-dish-meta">
+                      <span>
+                        <b>{faNum.format(c.kcal)}</b> کالری
+                      </span>
+                      <span>
+                        <b>{faNum.format(Math.round(c.weight))}</b> گرم
+                      </span>
+                      <span>کاسهٔ {idx.size[p.size].name}</span>
+                    </div>
+                    <div className="sb-dish-foot">
+                      <span className="sb-dish-price">{money(c.price)}</span>
+                      <div className="sb-dish-acts">
+                        <button type="button" className="sb-dish-go" disabled={off} onClick={() => orderPreset(i)}>
+                          {off ? "فعلاً تمام شده" : "همین را بده"}
+                        </button>
+                        <button type="button" className="sb-dish-edit" onClick={() => loadPreset(i)}>
+                          شخصی‌سازی
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+
+        <div className="container sb-build-cta">
+          <div>
+            <b>یا سالاد خودت را بساز</b>
+            <span>کاسه را انتخاب کن، هر ماده را با مقدار دلخواه بریز و همان لحظه کالری و پروتئینش را ببین.</span>
+          </div>
+          <button
+            type="button"
+            className="sb-dish-edit"
+            onClick={() => document.getElementById("sb-size")?.scrollIntoView({ behavior: "smooth", block: "start" })}
+          >
+            شروع ساختن ↓
+          </button>
         </div>
       </section>
 
@@ -634,14 +797,14 @@ export default function SaladBarPage() {
         </div>
       </div>
 
-      <main className="container sb-shell">
+      <main className="container sb-shell" ref={shellRef}>
         <div className="sb-main">
           {/* ۱ کاسه */}
           <section className="sb-block" id="sb-size">
             <div className="sb-head">
               <span className="sb-n">۱</span>
               <div>
-                <h2>کاسه‌ات را انتخاب کن</h2>
+                <h2>خودت بساز: کاسه‌ات را انتخاب کن</h2>
                 <p>اندازهٔ کاسه ظرفیت سالاد و هزینهٔ پایهٔ سرویس را مشخص می‌کند. مواد جداگانه حساب می‌شوند.</p>
               </div>
             </div>
@@ -664,36 +827,6 @@ export default function SaladBarPage() {
               ))}
             </div>
 
-            <h3 className="sb-sub">یا از یک سالاد آماده شروع کن</h3>
-            <p className="sb-subnote">یکی را بزن تا در کاسه بنشیند، بعد هرچه خواستی کم و زیاد کن.</p>
-            <div className="sb-presets">
-              {PRESETS.map((p, i) => {
-                const c = saladCalc(p.items, p.sauces, p.size, idx);
-                return (
-                  <button key={p.id || p.n} type="button" className="sb-preset" onClick={() => loadPreset(i)}>
-                    {p.image ? (
-                      /* عکس واقعی که ادمین آپلود کرده؛ نبودش یعنی همان طرح برداری */
-                      <span className="sb-preset-art sb-preset-art-photo">
-                        <img className="sb-preset-photo" src={saladImageSrc(p.image)} alt="" loading="lazy" />
-                      </span>
-                    ) : (
-                      <Svg className="sb-preset-art" html={saladBowlSvg(p.items, p.sauces, c.weight / idx.size[p.size].cap, { simple: true, idx })} />
-                    )}
-                    <span className="sb-preset-body">
-                      <b>{p.n}</b>
-                      <span className="sb-preset-desc">{p.d}</span>
-                      <span className="sb-preset-stats">
-                        {faNum.format(c.kcal)} کالری · {faNum.format(c.pro)} گرم پروتئین
-                      </span>
-                      <span className="sb-preset-foot">
-                        <i>{money(p.price ?? c.price)}</i>
-                        <em>بچین و عوض کن ←</em>
-                      </span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
           </section>
 
           {/* ۲ مواد */}
@@ -1183,7 +1316,7 @@ export default function SaladBarPage() {
       </main>
 
       {/* نوار پایین */}
-      <div className="sb-bottom">
+      <div className={`sb-bottom${!cart.length && !inBuilder ? " off" : ""}`}>
         <div className="container sb-bottom-in">
           <div className="sb-bottom-info">
             <b>{cart.length ? money(totals.grand) : money(calc.price)}</b>
@@ -1205,6 +1338,8 @@ export default function SaladBarPage() {
             </button>
           )}
         </div>
+      </div>
+
       </div>
 
       {reviewOpen && way && (

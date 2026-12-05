@@ -6,6 +6,7 @@ import { ProductCard } from "@/components/ProductCard";
 import { CategoryCard } from "@/components/CategoryCard";
 import { SaladTeaser } from "@/components/SaladTeaser";
 import { useReveal } from "@/components/Reveal";
+import { HeroVideo } from "@/components/HeroVideo";
 import { useCatalog } from "@/lib/catalog-store";
 import Link from "next/link";
 
@@ -26,22 +27,11 @@ export default function HomePage() {
   return (
     <>
       {/* هیرو */}
-      <section className="hero">
-        <div className="container">
-          <div className="hero-media tilt">
-            <video
-              autoPlay
-              muted
-              loop
-              playsInline
-              preload="metadata"
-              poster="/assets/img/hero-poster.jpg"
-              aria-label="ویدیوی معرفی فروشگاه پرودید"
-            >
-              <source src="/assets/img/hero.webm" type="video/webm" />
-              <source src="/assets/img/hero.mp4" type="video/mp4" />
-            </video>
-          </div>
+      <section className="hero vhero vhero-side">
+        <div className="vhero-media">
+          <HeroVideo name="hero" poster="/assets/img/hero-poster.jpg" backdrop />
+        </div>
+        <div className="container vhero-in">
           <div className="hero-copy">
             <span className="hero-kicker">فروشگاه تخصصی پروتئین در کاشان</span>
             <h1>
