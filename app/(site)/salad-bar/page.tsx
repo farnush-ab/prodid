@@ -647,9 +647,9 @@ export default function SaladBarPage() {
   return (
     <>
       <div className="sb-fresh">
-      <section className="hero vhero sb-vhero">
+      <section className="hero vhero vhero-side sb-vhero">
         <div className="vhero-media">
-          <HeroVideo name="profit-hero" poster="/assets/img/profit-hero-poster.jpg" />
+          <HeroVideo name="profit-hero" poster="/assets/img/profit-hero-poster.jpg" backdrop />
         </div>
         <div className="container vhero-in">
           <div className="hero-copy">
