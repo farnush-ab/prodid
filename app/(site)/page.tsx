@@ -29,7 +29,7 @@ export default function HomePage() {
       {/* هیرو */}
       <section className="hero vhero vhero-side">
         <div className="vhero-media">
-          <HeroVideo name="hero" poster="/assets/img/hero-poster.jpg" backdrop />
+          <HeroVideo name="home-hero" poster="/assets/img/home-hero-poster.jpg" backdrop />
         </div>
         <div className="container vhero-in">
           <div className="hero-copy">
