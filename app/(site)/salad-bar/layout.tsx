@@ -1,4 +1,6 @@
 import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { SALAD_BAR_ENABLED } from "@/lib/features";
 
 export const metadata: Metadata = {
   title: "پروفیت | پرودید",
@@ -7,5 +9,7 @@ export const metadata: Metadata = {
 };
 
 export default function SaladBarLayout({ children }: { children: React.ReactNode }) {
+  // پروفیت هنوز راه نیفتاده: صفحه ۴۰۴ می‌دهد (lib/features.ts)
+  if (!SALAD_BAR_ENABLED) notFound();
   return children;
 }

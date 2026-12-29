@@ -59,6 +59,7 @@ async function main() {
     app = spawn("npx", ["next", "dev", "-p", String(PORT)], {
       env: {
         ...process.env,
+        NEXT_PUBLIC_SALAD_BAR: "1", // پروفیت در سایت خاموش است؛ تست مسیر پرداختش را روشن می‌کند
         NODE_ENV: "development",
         MONGODB_URI: uri,
         NEXTAUTH_URL: APP,

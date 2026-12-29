@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { SALAD_BAR_ENABLED } from "@/lib/features";
 import { getAuthSession } from "@/lib/session";
 import { OrderError } from "@/lib/order-server";
 import { getSaladOrderForViewer } from "@/lib/salad-order-server";
@@ -8,6 +9,7 @@ export const dynamic = "force-dynamic";
 
 /** وضعیت یک سفارش سالاد از دید سرور (با ورود، یا ?t=viewToken) */
 export async function GET(req: Request, { params }: { params: { no: string } }) {
+  if (!SALAD_BAR_ENABLED) return NextResponse.json({ error: "یافت نشد" }, { status: 404 });
   const session = await getAuthSession();
   const user = session?.user?.id && session.user.phone ? { id: session.user.id, phone: session.user.phone } : null;
   const token = (new URL(req.url).searchParams.get("t") || "").trim().slice(0, 64) || null;

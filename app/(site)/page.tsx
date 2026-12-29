@@ -5,6 +5,7 @@ import { pageHref } from "@/lib/page";
 import { ProductCard } from "@/components/ProductCard";
 import { CategoryCard } from "@/components/CategoryCard";
 import { SaladTeaser } from "@/components/SaladTeaser";
+import { SALAD_BAR_ENABLED } from "@/lib/features";
 import { useReveal } from "@/components/Reveal";
 import { HeroVideo } from "@/components/HeroVideo";
 import { useCatalog } from "@/lib/catalog-store";
@@ -79,7 +80,7 @@ export default function HomePage() {
       </section>
 
       {/* دعوت به پروفیت */}
-      <SaladTeaser />
+      {SALAD_BAR_ENABLED && <SaladTeaser />}
 
       {/* پرفروش‌ها */}
       <section className="section container">

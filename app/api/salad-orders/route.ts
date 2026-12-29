@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { SALAD_BAR_ENABLED } from "@/lib/features";
 import { getAuthSession } from "@/lib/session";
 import { OrderError } from "@/lib/order-server";
 import {
@@ -21,6 +22,7 @@ function appUrlFrom(req: Request) {
 
 /** سفارش‌های پروفیت مشتری واردشده (برای «سفارش‌های من») → { orders } */
 export async function GET() {
+  if (!SALAD_BAR_ENABLED) return NextResponse.json({ error: "یافت نشد" }, { status: 404 });
   const session = await getAuthSession();
   if (!session?.user?.id || !session.user.phone) {
     return NextResponse.json({ error: "وارد حساب نشده‌اید" }, { status: 401 });
@@ -40,6 +42,7 @@ export async function GET() {
  *   → { order, paymentUrl }   (paymentUrl خالی = درگاه لازم نیست)
  */
 export async function POST(req: Request) {
+  if (!SALAD_BAR_ENABLED) return NextResponse.json({ error: "یافت نشد" }, { status: 404 });
   let body: CreateSaladOrderInput;
   try {
     body = await req.json();
