@@ -18,6 +18,7 @@ import { toast } from "@/lib/toast";
 import { AppModal } from "@/components/AppModal";
 import { EmptyRow } from "./shared";
 import { MAX_VARIANTS, type ProductVariant } from "@/lib/variants";
+import { BulkImagesDialog, ExcelImportDialog, exportProductsXlsx } from "@/components/admin/ProductBulkTools";
 
 /* ردیف ویرایش گونه؛ قیمت به‌صورت متن نگه داشته می‌شود تا خالی (استعلامی) هم ممکن باشد */
 type DraftVariant = { key: string; id: string; label: string; price: string; available: boolean };
@@ -34,6 +35,8 @@ const fromDraftVariants = (rows: DraftVariant[]): ProductVariant[] =>
     }));
 
 type AdminProduct = Product & { sold: number };
+
+const PAGE_SIZE = 200;
 
 type DraftPhoto =
   | { key: string; kind: "stored"; url: string }
@@ -73,7 +76,11 @@ export function ProductsView({
   onSave,
   onDelete,
   onToggleAvailable,
+  onReload,
+  canEditCategories,
 }: {
+  onReload: () => Promise<unknown>;
+  canEditCategories: boolean;
   products: AdminProduct[];
   categories: Category[];
   onSave: (product: AdminProduct, isNew: boolean) => void | Promise<void>;
@@ -86,6 +93,9 @@ export function ProductsView({
   const [photos, setPhotos] = useState<DraftPhoto[]>([]);
   const [saving, setSaving] = useState(false);
   const [variants, setVariants] = useState<DraftVariant[]>([]);
+  const [bulk, setBulk] = useState<"excel" | "images" | null>(null);
+  const [exporting, setExporting] = useState(false);
+  const [limit, setLimit] = useState(PAGE_SIZE);
 
   const sellable = categories.filter((c) => !c.soon);
   const catName = (id: string) => categories.find((c) => c.id === id)?.name || id;
@@ -94,6 +104,8 @@ export function ProductsView({
     const q = search.trim().toLowerCase();
     return products.filter((p) => (catFilter === "all" || p.cat === catFilter) && (!q || p.name.toLowerCase().includes(q)));
   }, [products, search, catFilter]);
+
+  useEffect(() => setLimit(PAGE_SIZE), [search, catFilter]);
 
   const draft = editing === "new" ? null : editing;
 
@@ -235,9 +247,34 @@ export function ProductsView({
           <h1>محصولات</h1>
           <p>کاتالوگ فروشگاه؛ عکس، قیمت، نوع فروش (وزنی/عددی)، موجودی و برچسب‌ها را از همین‌جا مدیریت کنید</p>
         </div>
-        <button type="button" className="btn btn-primary btn-sm" onClick={() => setEditing("new")}>
-          + افزودن محصول
-        </button>
+        <div className="adm-head-actions">
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            disabled={exporting}
+            onClick={async () => {
+              setExporting(true);
+              try {
+                await exportProductsXlsx(products, categories);
+              } catch {
+                toast("ساخت فایل اکسل انجام نشد");
+              } finally {
+                setExporting(false);
+              }
+            }}
+          >
+            {exporting ? "در حال ساخت…" : "خروجی اکسل"}
+          </button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setBulk("excel")}>
+            ورود از اکسل
+          </button>
+          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setBulk("images")}>
+            عکس گروهی
+          </button>
+          <button type="button" className="btn btn-primary btn-sm" onClick={() => setEditing("new")}>
+            + افزودن محصول
+          </button>
+        </div>
       </div>
 
       <div className="adm-card">
@@ -269,7 +306,7 @@ export function ProductsView({
             </thead>
             <tbody>
               {rows.length ? (
-                rows.map((p) => (
+                rows.slice(0, limit).map((p) => (
                   <tr key={p.id}>
                     <td>
                       <div className="adm-prod-cell">
@@ -315,7 +352,24 @@ export function ProductsView({
             </tbody>
           </table>
         </div>
+        {rows.length > limit ? (
+          <div className="adm-more">
+            <span>
+              {limit.toLocaleString("fa-IR")} از {rows.length.toLocaleString("fa-IR")} محصول
+            </span>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => setLimit((l) => l + PAGE_SIZE)}>
+              نمایش بیشتر
+            </button>
+          </div>
+        ) : null}
       </div>
+
+      {bulk === "excel" ? (
+        <ExcelImportDialog products={products} categories={categories} canCreateCategories={canEditCategories} onClose={() => setBulk(null)} onDone={onReload} />
+      ) : null}
+      {bulk === "images" ? (
+        <BulkImagesDialog products={products} categories={categories} canCreate onClose={() => setBulk(null)} onDone={onReload} />
+      ) : null}
 
       {editing ? (
         <AppModal title={editing === "new" ? "افزودن محصول" : "ویرایش محصول"} icon="box" wide onClose={() => !saving && setEditing(null)}>

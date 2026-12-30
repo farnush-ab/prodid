@@ -1,9 +1,10 @@
-export const STAFF_ROLES = ["owner", "orders", "catalog", "support"] as const;
+export const STAFF_ROLES = ["owner", "manager", "orders", "catalog", "support"] as const;
 export type StaffRole = (typeof STAFF_ROLES)[number];
 export type UserRole = "customer" | StaffRole;
 
 export const TEAM_ROLE_LABEL: Record<StaffRole, string> = {
   owner: "مالک — دسترسی کامل",
+  manager: "مدیر فروشگاه — سفارش‌ها و محصولات",
   orders: "مدیر سفارش‌ها",
   catalog: "مدیر کاتالوگ",
   support: "پشتیبانی",
@@ -48,10 +49,15 @@ const ALL_SECTIONS: AdminSection[] = [
   "insights",
 ];
 
+const ORDERS_SECTIONS: AdminSection[] = ["dashboard", "orders", "salad", "salad-catalog", "payments", "customers", "delivery", "coupons", "reports", "wallet", "insights"];
+const CATALOG_SECTIONS: AdminSection[] = ["dashboard", "products", "categories", "salad-catalog", "assistant", "reports", "insights"];
+
 export const ROLE_SECTIONS: Record<StaffRole, AdminSection[]> = {
   owner: ALL_SECTIONS,
-  orders: ["dashboard", "orders", "salad", "salad-catalog", "payments", "customers", "delivery", "coupons", "reports", "wallet", "insights"],
-  catalog: ["dashboard", "products", "categories", "salad-catalog", "assistant", "reports", "insights"],
+  /* هم کار سفارش‌ها، هم ویرایش محصولات و دسته‌ها (جمع دو نقش زیر) */
+  manager: ALL_SECTIONS.filter((s) => ORDERS_SECTIONS.includes(s) || CATALOG_SECTIONS.includes(s)),
+  orders: ORDERS_SECTIONS,
+  catalog: CATALOG_SECTIONS,
   support: ["dashboard", "orders", "salad", "customers", "assistant", "coupons", "reports", "wallet", "insights"],
 };
 
@@ -84,6 +90,7 @@ export function canMutate(
     | "insights"
 ): boolean {
   if (role === "owner") return true;
+  if (role === "manager") return canMutate("orders", action) || canMutate("catalog", action);
   switch (action) {
     case "orders":
       return role === "orders" || role === "support";

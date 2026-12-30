@@ -2003,6 +2003,7 @@ label { font-weight: 500; font-size: 0.9rem; display: block; margin-bottom: 8px;
 
 .adm-toolbar { display: flex; align-items: center; gap: 10px; padding: 14px 18px; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
 .adm-toolbar input, .adm-toolbar select { padding: 8px 12px; font-size: 0.8rem; width: auto; }
+.adm-role-select { padding: 6px 10px; font-size: 0.78rem; width: auto; max-width: 100%; }
 .adm-toolbar .grow { flex: 1; min-width: 240px; }
 /* وقتی فیلترها زیادند، جستجو یک ردیف کامل بالا می‌ماند تا تنگ نشود */
 .adm-toolbar.stack { flex-direction: column; align-items: stretch; }
@@ -3384,3 +3385,60 @@ body.sb-page { background: #f4f7ee; }
   .sb-fresh .sb-stage { aspect-ratio: 3 / 2; }
   .sb-fresh .sb-art, .sb-fresh .sb-art-photo { width: 64%; height: 64%; }
 }
+
+/* ---------- پنل مدیریت: اکسل و عکس گروهی محصولات ---------- */
+.adm-head-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: flex-end; }
+.adm-more { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 14px 18px; border-top: 1px solid var(--line); font-size: 0.78rem; color: var(--ink-2); }
+.adm-bulk { display: grid; gap: 14px; }
+.adm-bulk-steps { margin: 0; padding-inline-start: 20px; display: grid; gap: 10px; font-size: 0.84rem; line-height: 1.9; color: var(--espresso-800); }
+.adm-bulk-steps b { color: var(--espresso-800); }
+.adm-bulk-steps .btn { margin-inline-start: 8px; }
+.adm-drop { position: relative; display: grid; place-items: center; gap: 4px; text-align: center; padding: 26px 16px; border: 2px dashed var(--line); border-radius: var(--radius-lg); background: var(--bg-soft, #fbf7ef); cursor: pointer; transition: border-color .15s, background .15s; }
+.adm-drop:hover, .adm-drop:focus-within { border-color: var(--brand-orange); background: var(--brand-orange-tint); }
+.adm-drop.busy { opacity: .7; cursor: progress; }
+.adm-drop input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+.adm-drop b { font-size: 0.9rem; font-weight: 800; color: var(--espresso-800); }
+.adm-drop span { font-size: 0.74rem; color: var(--ink-2); }
+.adm-bulk-pick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+@media (max-width: 560px) { .adm-bulk-pick { grid-template-columns: 1fr; } }
+.adm-bulk-cols summary { cursor: pointer; font-size: 0.8rem; font-weight: 700; color: var(--brand-orange-deep); }
+.adm-bulk-cols ul { margin: 8px 0 0; padding-inline-start: 18px; display: grid; gap: 4px; font-size: 0.78rem; line-height: 1.8; color: var(--ink-2); }
+.adm-bulk-cols b { color: var(--espresso-800); }
+.adm-bulk-file { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 0.8rem; color: var(--ink-2); margin: 0; }
+.adm-bulk-file b { color: var(--espresso-800); }
+.adm-bulk-sum { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 10px; }
+.adm-bulk-num { border: 1px solid var(--line); border-radius: var(--radius); padding: 12px 14px; background: var(--surface); }
+.adm-bulk-num b { display: block; font-size: 1.3rem; font-weight: 800; color: var(--espresso-800); line-height: 1.3; }
+.adm-bulk-num span { font-size: 0.74rem; color: var(--ink-2); }
+.adm-bulk-num.ok b { color: var(--brand-green-deep); }
+.adm-bulk-num.bad { border-color: rgba(214, 69, 51, 0.35); background: rgba(214, 69, 51, 0.05); }
+.adm-bulk-num.bad b { color: var(--danger); }
+.adm-bulk-num.muted b { color: var(--ink-2); }
+.adm-bulk-warn { border: 1px solid var(--gold-tint); background: var(--gold-tint); color: var(--espresso-800); border-radius: var(--radius); padding: 12px 14px; font-size: 0.8rem; line-height: 1.9; }
+.adm-bulk-warn .sub, .adm-bulk-modes .sub, .adm-bulk-new .sub { font-size: 0.74rem; color: var(--ink-2); }
+.adm-bulk-check { display: flex; align-items: center; gap: 8px; margin-top: 6px; font-weight: 700; cursor: pointer; }
+.adm-bulk-check input { width: auto; }
+.adm-bulk-new { display: flex; flex-wrap: wrap; gap: 10px; align-items: flex-end; margin-top: 8px; }
+.adm-bulk-new label { display: grid; gap: 4px; font-size: 0.74rem; font-weight: 700; }
+.adm-bulk-new select { padding: 7px 10px; font-size: 0.8rem; width: auto; }
+.adm-bulk-new .sub { flex-basis: 100%; }
+.adm-bulk-modes { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 14px; margin: 0; display: grid; gap: 6px; font-size: 0.8rem; }
+.adm-bulk-modes legend { font-weight: 800; font-size: 0.8rem; padding: 0 4px; color: var(--espresso-800); }
+.adm-bulk-modes label { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.adm-bulk-modes input { width: auto; }
+.adm-bulk-errors { border: 1px solid rgba(214, 69, 51, 0.3); border-radius: var(--radius); padding: 12px 14px; background: rgba(214, 69, 51, 0.04); max-height: 220px; overflow: auto; }
+.adm-bulk-errors h4, .adm-bulk-block h4 { font-size: 0.82rem; font-weight: 800; color: var(--espresso-800); margin: 0 0 8px; }
+.adm-bulk-errors ul { margin: 0; padding-inline-start: 18px; display: grid; gap: 4px; font-size: 0.76rem; line-height: 1.8; }
+.adm-bulk-block .adm-table-wrap { max-height: 300px; overflow: auto; border: 1px solid var(--line); border-radius: var(--radius); }
+.adm-table-tight th, .adm-table-tight td { padding: 8px 10px; font-size: 0.76rem; }
+.adm-bulk-change { line-height: 1.8; }
+.adm-bulk-change s { color: var(--ink-2); }
+.adm-bulk-change b { color: var(--brand-green-deep); }
+.adm-bulk-note { font-size: 0.78rem; color: var(--ink-2); line-height: 1.9; margin: 0; }
+.adm-bulk-note code { background: var(--brand-orange-tint); color: var(--espresso-800); border-radius: 6px; padding: 1px 6px; font-size: 0.76rem; }
+.adm-bulk-error { color: var(--danger); font-size: 0.8rem; font-weight: 700; margin: 0; }
+.adm-bulk-foot { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.adm-bulk-progress { height: 12px; border-radius: 999px; background: var(--line); overflow: hidden; }
+.adm-bulk-progress span { display: block; height: 100%; background: var(--brand-green, #3f8f3a); transition: width .3s; }
+.app-modal.wide:has(.adm-bulk) { max-width: 760px; }
+.adm-bulk-note code { unicode-bidi: isolate; }

@@ -5,13 +5,17 @@ import type { TeamMember, TeamRole } from "@/lib/admin-data";
 import { TEAM_ROLE_LABEL } from "@/lib/admin-data";
 import { AppModal } from "@/components/AppModal";
 
+const ASSIGNABLE_ROLES: TeamRole[] = ["manager", "orders", "catalog", "support"];
+
 export function TeamView({
   team,
   onToggleStatus,
   onRemove,
   onAdd,
+  onChangeRole,
 }: {
   team: TeamMember[];
+  onChangeRole: (phone: string, role: TeamRole) => void;
   onToggleStatus: (phone: string) => void;
   onRemove: (phone: string) => void;
   onAdd: (member: TeamMember) => void;
@@ -58,7 +62,24 @@ export function TeamView({
                 <tr key={t.phone}>
                   <td className="adm-cell-main">{t.name || "بدون نام"}</td>
                   <td dir="ltr">{t.phone}</td>
-                  <td>{TEAM_ROLE_LABEL[t.role]}</td>
+                  <td>
+                    {t.role === "owner" ? (
+                      TEAM_ROLE_LABEL[t.role]
+                    ) : (
+                      <select
+                        className="adm-role-select"
+                        aria-label={`نقش ${t.name || t.phone}`}
+                        value={t.role}
+                        onChange={(e) => onChangeRole(t.phone, e.target.value as TeamRole)}
+                      >
+                        {ASSIGNABLE_ROLES.map((r) => (
+                          <option key={r} value={r}>
+                            {TEAM_ROLE_LABEL[r]}
+                          </option>
+                        ))}
+                      </select>
+                    )}
+                  </td>
                   <td className="adm-cell-sub">{t.active}</td>
                   <td>{t.status === "active" ? <span className="adm-pill adm-pill-done">فعال</span> : <span className="adm-pill adm-pill-off">غیرفعال</span>}</td>
                   <td>
@@ -96,10 +117,11 @@ export function TeamView({
               </div>
               <div>
                 <label htmlFor="tf-role">نقش</label>
-                <select id="tf-role" name="role" defaultValue="orders">
-                  <option value="orders">مدیر سفارش‌ها — سفارش، پرداخت، مشتری</option>
-                  <option value="catalog">مدیر کاتالوگ — محصول و دسته‌بندی</option>
-                  <option value="support">پشتیبانی — فقط مشاهده</option>
+                <select id="tf-role" name="role" defaultValue="manager">
+                  <option value="manager">مدیر فروشگاه — سفارش‌ها و محصولات (هر دو)</option>
+                  <option value="orders">فقط سفارش‌ها — سفارش، پرداخت، مشتری</option>
+                  <option value="catalog">فقط کاتالوگ — محصول و دسته‌بندی</option>
+                  <option value="support">پشتیبانی — بیشتر مشاهده</option>
                 </select>
               </div>
             </div>
