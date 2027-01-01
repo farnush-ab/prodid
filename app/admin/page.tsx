@@ -436,6 +436,8 @@ export default function AdminPage() {
         <ProductsView
           products={products}
           categories={categories}
+          canEditCategories={canMutate(role, "categories")}
+          onReload={reload}
           onSave={async (product, isNew) => {
             await run(isNew ? "محصول جدید افزوده شد" : "محصول به‌روزرسانی شد", async () => {
               if (isNew) {
@@ -561,6 +563,15 @@ export default function AdminPage() {
                 body: JSON.stringify({ staffActive: nextActive }),
               });
               setTeam((prev) => prev.map((t) => (t.phone === phone ? { ...t, status: nextActive ? "active" : "suspended" } : t)));
+            });
+          }}
+          onChangeRole={async (phone, role) => {
+            await run("نقش عضو تغییر کرد", async () => {
+              await adminFetch(`/api/admin/team/${encodeURIComponent(phone)}`, {
+                method: "PATCH",
+                body: JSON.stringify({ role }),
+              });
+              setTeam((prev) => prev.map((t) => (t.phone === phone ? { ...t, role } : t)));
             });
           }}
           onRemove={async (phone) => {

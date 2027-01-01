@@ -24,7 +24,7 @@ const UserSchema = new Schema<UserDoc>(
     birthDate: { type: String, default: "" },
     role: {
       type: String,
-      enum: ["customer", "owner", "orders", "catalog", "support"],
+      enum: ["customer", "owner", "manager", "orders", "catalog", "support"],
       default: "customer",
       index: true,
     },

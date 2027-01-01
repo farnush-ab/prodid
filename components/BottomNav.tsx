@@ -6,6 +6,7 @@ import { useSession } from "next-auth/react";
 import { Icon } from "@/lib/icons";
 import { pageHref } from "@/lib/page";
 import { useCart, cartCount } from "@/lib/cart";
+import { SALAD_BAR_ENABLED } from "@/lib/features";
 
 function currentPageId(pathname: string | null) {
   if (!pathname || pathname === "/") return "index";
@@ -15,13 +16,14 @@ function currentPageId(pathname: string | null) {
 /* منوی اصلی (.main-nav) زیر ۷۶۸ پیکسل مخفی است، پس روی گوشی تنها راه
    رسیدن به هر صفحه همین نوار پایین است؛ هر مسیری که باید روی موبایل
    دیده شود باید این‌جا هم باشد، نه فقط در lib/nav.ts. */
-const ITEMS = [
+const ALL_ITEMS = [
   { id: "index", label: "خانه", ico: "home" },
   { id: "shop", label: "فروشگاه", ico: "store" },
   { id: "salad-bar", label: "پروفیت", ico: "bowl" },
   { id: "cart", label: "سبد خرید", ico: "cart", badge: true },
   { id: "account", label: "حساب", ico: "user" },
 ] as const;
+const ITEMS = ALL_ITEMS.filter((it) => SALAD_BAR_ENABLED || it.id !== "salad-bar");
 
 export function BottomNav() {
   const n = cartCount(useCart());

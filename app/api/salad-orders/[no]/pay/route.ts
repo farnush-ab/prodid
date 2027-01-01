@@ -1,4 +1,5 @@
 import { NextResponse } from "next/server";
+import { SALAD_BAR_ENABLED } from "@/lib/features";
 import { getAuthSession } from "@/lib/session";
 import { OrderError } from "@/lib/order-server";
 import { retrySaladPayment } from "@/lib/salad-order-server";
@@ -17,6 +18,7 @@ function appUrlFrom(req: Request) {
 
 /** پرداخت دوبارهٔ سفارش سالادی که پرداخت آنلاینش ناموفق مانده → { order, paymentUrl } */
 export async function POST(req: Request, { params }: { params: { no: string } }) {
+  if (!SALAD_BAR_ENABLED) return NextResponse.json({ error: "یافت نشد" }, { status: 404 });
   const session = await getAuthSession();
   const user = session?.user?.id && session.user.phone ? { id: session.user.id, phone: session.user.phone } : null;
   if (!user) return NextResponse.json({ error: "برای پرداخت آنلاین ابتدا وارد حساب شوید" }, { status: 401 });

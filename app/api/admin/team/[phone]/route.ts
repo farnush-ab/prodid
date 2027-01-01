@@ -20,6 +20,12 @@ export async function PATCH(req: Request, { params }: { params: { phone: string 
     if (doc.role === "owner") return NextResponse.json({ error: "مالک فروشگاه قابل تغییر نیست" }, { status: 400 });
 
     if (typeof body.staffActive === "boolean") doc.staffActive = body.staffActive;
+    if (body.role !== undefined) {
+      if (!isStaffRole(body.role) || body.role === "owner") {
+        return NextResponse.json({ error: "نقش نامعتبر است" }, { status: 400 });
+      }
+      doc.role = body.role;
+    }
     await doc.save();
     return NextResponse.json({
       member: {

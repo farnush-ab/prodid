@@ -23,6 +23,7 @@ import { onPageRestore, recheckPayment, requestZarinpalCheckout } from "@/lib/za
 import { orderPayable } from "@/lib/coupon";
 import { WalletPanel } from "@/components/WalletPanel";
 import type { WalletSummary } from "@/lib/wallet";
+import { SALAD_BAR_ENABLED } from "@/lib/features";
 import { SALAD_WAY_LABEL, saladPayLabel, saladStatusLabel, type PublicSaladOrder } from "@/lib/salad-order";
 
 type TabId = "overview" | "profile" | "orders" | "wallet" | "settings";
@@ -87,9 +88,9 @@ export default function AccountPage() {
           fetch("/api/me"),
           fetch("/api/orders"),
           fetch("/api/wallet"),
-          fetch("/api/salad-orders"),
+          SALAD_BAR_ENABLED ? fetch("/api/salad-orders") : Promise.resolve(null),
         ]);
-        if (saladRes.ok) {
+        if (saladRes?.ok) {
           const data = await saladRes.json();
           if (!cancelled) setSaladOrders(data.orders || []);
         }
